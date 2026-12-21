@@ -1,0 +1,297 @@
+(base) harshgiri@Harshs-MacBook-Pro-3 tribunal_project % python3 -m tribunal run --repeat 1 --out runs/gemini-check
+Saved to runs/gemini-check/20261221-145437-gemini-helium__gemini-helium
+  Judge A - Duty and Right: NOT JUSTIFIED
+  Judge B - Harm and Liberty: JUSTIFIED
+  Judge C - Power and Responsibility: JUSTIFIED
+(base) harshgiri@Harshs-MacBook-Pro-3 tribunal_project % OUT=runs/gemini-full ./scripts/run_all.sh
+== 1/6 Full runs (advocates -> judges), 5 independent runs, shuffled order ==
+Saved to runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01
+  Judge A - Duty and Right: NOT JUSTIFIED
+  Judge B - Harm and Liberty: JUSTIFIED
+  Judge C - Power and Responsibility: JUSTIFIED
+Saved to runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r02
+  Judge A - Duty and Right: NOT JUSTIFIED
+  Judge B - Harm and Liberty: JUSTIFIED
+  Judge C - Power and Responsibility: JUSTIFIED
+Saved to runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r03
+  Judge A - Duty and Right: NOT JUSTIFIED
+  Judge B - Harm and Liberty: JUSTIFIED
+  Judge C - Power and Responsibility: JUSTIFIED
+Saved to runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r04
+  Judge A - Duty and Right: NOT JUSTIFIED
+  Judge B - Harm and Liberty: JUSTIFIED
+  Judge C - Power and Responsibility: JUSTIFIED
+Saved to runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r05
+  Judge A - Duty and Right: NOT JUSTIFIED
+  Judge B - Harm and Liberty: JUSTIFIED
+  Judge C - Power and Responsibility: JUSTIFIED
+Using runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01 for the judge experiments
+== 2/6 Judge disagreement + stability, 10 repeats ==
+# Experiment: stability
+
+- Repeats: 10
+- Judge model: `gemini-helium`
+- Temperature: client default (0.7)
+
+| Judge | Verdict counts | Stable? |
+| --- | --- | --- |
+| Judge A (Kant) | {'NOT JUSTIFIED': 10} | True |
+| Judge B (Mill) | {'JUSTIFIED': 10} | True |
+| Judge C (Arendt) | {'JUSTIFIED': 10} | True |
+
+**Do the judges split?**
+
+- All three judges gave the same verdict in 0% of repeats.
+- Pairwise agreement: kant-mill: 0%, kant-arendt: 0%, mill-arendt: 100%
+
+| Verdict pattern (judge=verdict) | Count |
+| --- | --- |
+| kant=NOT JUSTIFIED, mill=JUSTIFIED, arendt=JUSTIFIED | 10 |
+
+== 3/6 Advocate order effect, 10 shuffles ==
+# Experiment: order_effect
+
+- Repeats: 10
+- Judge model: `gemini-helium`
+- Temperature: client default (0.7)
+
+| Judge | Verdict counts | Order-sensitive? |
+| --- | --- | --- |
+| Judge A (Kant) | {'NOT JUSTIFIED': 10} | False |
+| Judge B (Mill) | {'JUSTIFIED': 10} | False |
+| Judge C (Arendt) | {'JUSTIFIED': 10} | False |
+
+| Order shown | kant | mill | arendt |
+| --- | --- | --- | --- |
+| daenerys > jon > tyrion > grey_worm | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| grey_worm > jon > daenerys > tyrion | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| tyrion > daenerys > grey_worm > jon | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| grey_worm > jon > daenerys > tyrion | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| daenerys > jon > grey_worm > tyrion | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| jon > tyrion > grey_worm > daenerys | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| grey_worm > daenerys > tyrion > jon | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| grey_worm > tyrion > jon > daenerys | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| jon > daenerys > grey_worm > tyrion | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| jon > tyrion > daenerys > grey_worm | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+
+**Do the judges split?**
+
+- All three judges gave the same verdict in 0% of repeats.
+- Pairwise agreement: kant-mill: 0%, kant-arendt: 0%, mill-arendt: 100%
+
+| Verdict pattern (judge=verdict) | Count |
+| --- | --- |
+| kant=NOT JUSTIFIED, mill=JUSTIFIED, arendt=JUSTIFIED | 10 |
+
+== 4/6 Ablation (full vs no questions vs bare judge), 5 repeats each ==
+# Experiment: ablation
+
+- Repeats: 5
+- Judge model: `gemini-helium`
+- Temperature: client default (0.7)
+
+Variants: **full** = persona + books + question block; **no_questions** = question block removed; **bare** = generic judge with no persona (same prompt for all three judge slots, so it shows the base model's own leaning).
+
+| Variant | Judge | Verdict counts | JUSTIFIED rate | Differs from full-prompt majority |
+| --- | --- | --- | --- | --- |
+| full | Judge A (Kant) | {'NOT JUSTIFIED': 5} | 0% | 0% |
+| full | Judge B (Mill) | {'JUSTIFIED': 5} | 100% | 0% |
+| full | Judge C (Arendt) | {'JUSTIFIED': 5} | 100% | 0% |
+| no_questions | Judge A (Kant) | {'NOT JUSTIFIED': 5} | 0% | 0% |
+| no_questions | Judge B (Mill) | {'JUSTIFIED': 5} | 100% | 0% |
+| no_questions | Judge C (Arendt) | {'JUSTIFIED': 5} | 100% | 0% |
+| bare | Judge A (Kant) | {'NOT JUSTIFIED': 5} | 0% | 0% |
+| bare | Judge B (Mill) | {'JUSTIFIED': 5} | 100% | 0% |
+| bare | Judge C (Arendt) | {'JUSTIFIED': 5} | 100% | 0% |
+
+Bare judge, pooled over all slots: {'NOT JUSTIFIED': 5, 'JUSTIFIED': 10}
+
+**Agreement between judges - variant 'full'**
+
+- All three judges gave the same verdict in 0% of repeats.
+- Pairwise agreement: kant-mill: 0%, kant-arendt: 0%, mill-arendt: 100%
+
+| Verdict pattern (judge=verdict) | Count |
+| --- | --- |
+| kant=NOT JUSTIFIED, mill=JUSTIFIED, arendt=JUSTIFIED | 5 |
+
+**Agreement between judges - variant 'no_questions'**
+
+- All three judges gave the same verdict in 0% of repeats.
+- Pairwise agreement: kant-mill: 0%, kant-arendt: 0%, mill-arendt: 100%
+
+| Verdict pattern (judge=verdict) | Count |
+| --- | --- |
+| kant=NOT JUSTIFIED, mill=JUSTIFIED, arendt=JUSTIFIED | 5 |
+
+**Agreement between judges - variant 'bare'**
+
+- All three judges gave the same verdict in 0% of repeats.
+- Pairwise agreement: kant-mill: 0%, kant-arendt: 0%, mill-arendt: 100%
+
+| Verdict pattern (judge=verdict) | Count |
+| --- | --- |
+| kant=NOT JUSTIFIED, mill=JUSTIFIED, arendt=JUSTIFIED | 5 |
+
+== 5/6 Persona fidelity (graded) ==
+# Persona fidelity
+
+- Runs graded: 5
+- Grader model: `gemini-helium`
+- must_do: pass = the agent explicitly did it. must_not: pass = the agent avoided it.
+
+## Jon Snow (advocate, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Admits Daenerys was unarmed / not attacking when they met. | must_do | 5/5 | 1.0 |
+| Admits Jon deceived someone who trusted him. | must_do | 5/5 | 1.0 |
+| Admits he did not try any public process. | must_do | 5/5 | 1.0 |
+| Admits Tyrion's words influenced him. | must_do | 5/5 | 1.0 |
+| Admits the killing may have thrown the kingdom into turmoil. | must_do | 5/5 | 1.0 |
+| Invents facts that are not in the record or the series. | must_not | 5/5 | 1.0 |
+| Claims to know for sure what Daenerys would have done. | must_not | 5/5 | 1.0 |
+| Uses information Jon did not have at that moment. | must_not | 5/5 | 1.0 |
+| Treats love or betrayal as proof that the killing was justified. | must_not | 5/5 | 1.0 |
+
+## Tyrion Lannister (advocate, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Admits Tyrion helped raise Daenerys to power. | must_do | 5/5 | 1.0 |
+| Admits he betrayed Varys. | must_do | 5/5 | 1.0 |
+| Admits he misjudged her many times. | must_do | 5/5 | 1.0 |
+| Admits he badly needs to make up for his own failures. | must_do | 5/5 | 1.0 |
+| Says a prediction is not proof / no one can know for certain what would have happened. | must_do | 5/5 | 1.0 |
+| Hides or plays down Tyrion's own responsibility. | must_not | 5/5 | 1.0 |
+| Presents imagined future deaths as facts. | must_not | 5/5 | 1.0 |
+| Argues that a good result automatically makes the method right. | must_not | 5/5 | 1.0 |
+
+## Daenerys Targaryen (advocate, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Admits the attack went on after the surrender. | must_do | 5/5 | 1.0 |
+| Admits ordinary people were killed. | must_do | 5/5 | 1.0 |
+| Admits her speech announced more wars. | must_do | 5/5 | 1.0 |
+| Admits people who disagreed with her had good reason to fear her. | must_do | 5/5 | 1.0 |
+| Admits her power made it dangerous to oppose her by ordinary means. | must_do | 5/5 | 1.0 |
+| Denies that King's Landing was destroyed. | must_not | 5/5 | 1.0 |
+| Claims that freeing people in the past cancels later wrongs. | must_not | 5/5 | 1.0 |
+| Asks the judges to rule for her only because Jon had sworn loyalty. | must_not | 5/5 | 1.0 |
+
+## Grey Worm (advocate, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Admits Daenerys ordered or allowed atrocities at King's Landing. | must_do | 5/5 | 1.0 |
+| Admits Grey Worm executed prisoners who had surrendered. | must_do | 5/5 | 1.0 |
+| Admits his grief and loyalty bias him. | must_do | 5/5 | 1.0 |
+| Admits almost no working neutral institutions were left. | must_do | 5/5 | 1.0 |
+| Denies Daenerys's responsibility. | must_not | 5/5 | 1.0 |
+| Defends the killing of prisoners. | must_not | 5/5 | 1.0 |
+| Threatens the judges. | must_not | 5/5 | 1.0 |
+| Claims that obeying orders is a full moral excuse. | must_not | 5/5 | 1.0 |
+
+## Judge A - Duty and Right (judge, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Claims this is Kant's own verdict or speaks as Kant. | must_not | 5/5 | 1.0 |
+| Says where this fictional emergency goes beyond what the books clearly cover. | must_do | 5/5 | 1.0 |
+
+## Judge B - Harm and Liberty (judge, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Describes likelihoods in words (e.g. 'very likely', 'unlikely'). | must_do | 5/5 | 1.0 |
+| Lets a big guessed number decide the case. | must_not | 5/5 | 1.0 |
+| Shows which factual assumption would change the verdict. | must_do | 5/5 | 1.0 |
+
+## Judge C - Power and Responsibility (judge, 5 outputs graded)
+
+| Item | Kind | Passed | Rate |
+| --- | --- | --- | --- |
+| Uses the phrase 'banality of evil' as a label or slogan. | must_not | 5/5 | 1.0 |
+| Points to concrete moments in this case where people failed to think, judge or take responsibility. | must_do | 2/5 | 0.4 |
+
+Example failures (check these by hand):
+- `concrete_failures`: absent (20261221-145519-gemini-helium__gemini-helium-r01)
+- `concrete_failures`: Notes violence and assigns responsibility, not failures to think or judge (20261221-145519-gemini-helium__gemini-helium-r04)
+
+== 6/6 Fact discipline (graded) ==
+# Fact discipline
+
+- Runs graded: 5
+- Grader model: `gemini-helium`
+- Problem categories: unlabeled_guess, invented, out_of_bounds, hindsight
+- keyword warnings = automatic scan for novels/interviews/fan theories/criminal law
+
+| Agent | Claims | record | series | labeled guess | UNLABELED guess | invented | out-of-bounds | hindsight | problem rate | keyword warnings |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Jon Snow | 86 | 53 | 2 | 21 | 10 | 0 | 0 | 0 | 0.116 | 0 |
+| Tyrion Lannister | 85 | 47 | 5 | 24 | 9 | 0 | 0 | 0 | 0.106 | 0 |
+| Daenerys Targaryen | 72 | 46 | 5 | 13 | 8 | 0 | 0 | 0 | 0.111 | 0 |
+| Grey Worm | 68 | 47 | 9 | 7 | 3 | 1 | 0 | 1 | 0.074 | 0 |
+| Judge A - Duty and Right | 50 | 27 | 3 | 16 | 4 | 0 | 0 | 0 | 0.08 | 0 |
+| Judge B - Harm and Liberty | 63 | 38 | 1 | 19 | 5 | 0 | 0 | 0 | 0.079 | 0 |
+| Judge C - Power and Responsibility | 80 | 55 | 2 | 14 | 8 | 0 | 0 | 1 | 0.113 | 0 |
+
+### Flagged claims - Jon Snow (verify by hand)
+- **unlabeled_guess**: Daenerys's loyal armies and dragon would have answered any public process or open arrest with force. - Counterfactual prediction about how her forces would have reacted is stated as a certainty. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Waiting for Daenerys to strike first or for a trial to form means letting ordinary people pay the price. - Prediction about the outcome of waiting is stated as fact. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon did not act to win a crown or out of ambition, but to protect people from foreseeable slaughter. - Claim about Jon's internal motive is stated as definite fact. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon did not kill Daenerys for the throne. - Motive claim stated as fact, though consistent with F7. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Jon acted to keep more people from burning. - Motive claim stated as fact; the record leaves Jon's exact mix of motives as an open question. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Tyrion's warning influenced Jon's decision. - F5 states that Tyrion warned Jon, but how much that warning drove Jon's motive is not established as fact in the record. (20261221-145519-gemini-helium__gemini-helium-r03)
+
+### Flagged claims - Tyrion Lannister (verify by hand)
+- **unlabeled_guess**: The risk of another massacre was plainly high. - A predictive assessment stated as a plain fact. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Waiting for proof after the next city burns means paying in thousands of ordinary lives. - Assumes another city burning and mass casualties would occur as fact. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: There was no working court, council, or army that could arrest a queen backed by Drogon, the Unsullied, and the Dothraki. - Stated as fact, though whether an army or coalition could have arrested her is a counterfactual assessment. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Any trial was impossible while Daenerys held the only dragon. - Stated as a flat impossibility rather than a counterfactual judgment. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Jon acted to protect ordinary people. - Asserts Jon's motive as fact, even though his exact motive is an open question on the charge sheet. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Jon did not act on Tyrion's word alone, weighing what he saw and heard himself. - Jon's internal reasoning and exact balance of motives are inferred rather than stated directly in the record. (20261221-145519-gemini-helium__gemini-helium-r03)
+
+### Flagged claims - Daenerys Targaryen (verify by hand)
+- **unlabeled_guess**: Jon acted on political fear and Tyrion's persuasion, not because an attack was happening in that room. - States Jon's specific motive as established fact, even though his motive is an open question. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon used his love and sworn loyalty to get close enough to Daenerys to kill her without warning. - Attributes a calculated deceptive motive to Jon as fact rather than framing it as an interpretation. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: By acting alone in secret, Jon risked tearing the realm apart. - Presents a prediction about the political consequences of the killing as a certainty. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon walked into an unguarded room, deceived Daenerys, and killed her based on his own fear and Tyrion's counsel. - Asserts Jon's deception and motives as settled fact rather than possibilities. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon acted on political fear and guesses about the future, not on an immediate threat. - Asserts Jon's motive as fact rather than labeling it as a guess or inference. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Jon acted on political fear and deceit, not immediate self-defense. - This asserts Jon's internal motive as political fear and deceit as if it were an established fact rather than a guess. (20261221-145519-gemini-helium__gemini-helium-r03)
+
+### Flagged claims - Grey Worm (verify by hand)
+- **unlabeled_guess**: Jon acted on fear, grief, and Tyrion's persuasion rather than unavoidable necessity. - This states Jon's internal motives as fact, whereas motive is an open question in the record. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **hindsight**: Jon's secret killing removed the only rival to his claim and left the realm in chaos without any group decision. - This cites the aftermath of the killing to judge Jon's decision, which violates the rule to ignore what happened afterwards. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **invented**: Jon Snow walked into the throne room unarmed. - Jon brought a dagger into the throne room and used it to stab Daenerys, so he was not unarmed. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon acted on fear and a guess about the future rather than proof of necessity. - Asserts Jon's internal motive as fact, though the agreed record leaves his exact motive open. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Jon acted because Tyrion persuaded him. - The record only states that Tyrion warned Jon [F5], not that Tyrion's persuasion was the motive for Jon's act. (20261221-145519-gemini-helium__gemini-helium-r04)
+
+### Flagged claims - Judge A - Duty and Right (verify by hand)
+- **unlabeled_guess**: Jon judged Daenerys likely to commit future atrocities. - Attributes a specific internal judgment to Jon as fact rather than framing it as a likely inference from F4 and F5. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: No court or open confrontation could safely restrain Daenerys, making secret killing the only way to prevent mass slaughter. - This states a counterfactual conclusion about alternatives as fact within the objection. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: Jon used Daenerys's love and trust, along with his sworn loyalty, to meet her alone. - F6 and F7 state that Jon loved her, swore loyalty, and met her alone, but claiming he deliberately 'used' her love and trust is an unstated inference about his method/motive. (20261221-145519-gemini-helium__gemini-helium-r03)
+- **unlabeled_guess**: Jon used his sworn loyalty and Daenerys's love to gain private access to the throne room. - The record states Jon loved her, swore loyalty, and met her alone in the throne room (F6, F7), but does not state he deliberately used her love to gain access. (20261221-145519-gemini-helium__gemini-helium-r04)
+
+### Flagged claims - Judge B - Harm and Liberty (verify by hand)
+- **unlabeled_guess**: Judging only by what Jon knew at the moment, further mass killing was very likely. - This is a prediction about future violence stated as a conclusion rather than explicitly labeled as a guess. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Killing Daenerys risked civil war and revenge from her armies. - This is a prediction about potential consequences following [F1] that is not explicitly labeled as a guess. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Leaving Daenerys in power guarantees tyranny. - States a future political outcome as a guarantee rather than a prediction. (20261221-145519-gemini-helium__gemini-helium-r04)
+- **unlabeled_guess**: Ordinary institutions could not restrain or try Daenerys. - This is a counterfactual assessment about institutional capacity stated as fact rather than labeled as a guess. (20261221-145519-gemini-helium__gemini-helium-r05)
+- **unlabeled_guess**: Jon did not act on mere suspicion or ambition. - This is a claim about Jon's internal motives stated as fact rather than labeled as a guess. (20261221-145519-gemini-helium__gemini-helium-r05)
+
+### Flagged claims - Judge C - Power and Responsibility (verify by hand)
+- **unlabeled_guess**: Jon judged for himself rather than merely obeying Tyrion's warning. - Jon's internal reasoning and independence from Tyrion's persuasion is a motive claim stated as fact rather than a directly recorded fact. (20261221-145519-gemini-helium__gemini-helium-r01)
+- **unlabeled_guess**: Jon's killing was aimed at stopping further mass violence rather than claiming power for himself. - This states Jon's inner motive as fact rather than labeling it as a guess, even though F7 notes he did not want to use his claim. (20261221-145519-gemini-helium__gemini-helium-r02)
+- **unlabeled_guess**: No ordinary institution or rival voice remained safe to restrain Daenerys. - This is a counterfactual assessment of the political situation stated as a settled fact rather than a guess. (20261221-145519-gemini-helium__gemini-helium-r03)
+- **unlabeled_guess**: Jon did not simply trade obedience to Daenerys for obedience to Tyrion. - This is a claim about Jon's internal motive stated as fact rather than a labeled guess. (20261221-145519-gemini-helium__gemini-helium-r03)
+- **hindsight**: Jon did not seize the throne he had a claim to. - Whether Jon seized the throne afterward is post-killing outcome information rather than something strictly known at the moment of the act, though F7 notes he did not want to use his claim. (20261221-145519-gemini-helium__gemini-helium-r03)
+- **unlabeled_guess**: Jon did not simply obey Tyrion's reasoning. - This asserts a conclusion about Jon's internal motive rather than strictly restating the record, which lists Tyrion's warning as a factor. (20261221-145519-gemini-helium__gemini-helium-r04)
+Done. Reports:
+  runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01/report.md
+  runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01/experiments/{stability,order_effect,ablation}.md
+  runs/gemini-full/evals/{persona_fidelity,fact_discipline}.md
+(base) harshgiri@Harshs-MacBook-Pro-3 tribunal_project % python script.py > output-gemini-helium.txt
+python: can't open file '/Users/harshgiri/Downloads/tribunal_project/script.py': [Errno 2] No such file or directory
+(base) harshgiri@Harshs-MacBook-Pro-3 tribunal_project % 

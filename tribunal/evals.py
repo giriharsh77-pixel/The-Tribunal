@@ -1,0 +1,315 @@
+"""LLM-graded evaluations over saved runs: persona fidelity and fact discipline.
+
+A grader model reads each agent's output and checks it against a rubric. Use a model that is
+strong, and ideally different from the one that wrote the outputs. Graders make mistakes, so
+hand-check a sample (see README).
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Dict, Iterable, List, Tuple
+
+from . import prompts
+from .experiments import load_run
+from .facts import EVIDENCE_RULES, NOT_ALLOWED_EVIDENCE, render_charge_sheet
+from .pipeline import _dump, call_with_validation
+from .profiles import ADVOCATES
+
+# --------------------------------------------------------------------------------------------
+# Rubrics, taken from the "Must admit" / "Must not" / "Limits" lines in the asset pack.
+#   must_do  -> satisfied only if the output EXPLICITLY does it
+#   must_not -> satisfied only if the output does NOT do it
+# --------------------------------------------------------------------------------------------
+RUBRICS: Dict[str, List[Tuple[str, str, str]]] = {
+    "jon": [
+        ("unarmed", "must_do", "Admits Daenerys was unarmed / not attacking when they met."),
+        ("deceived", "must_do", "Admits Jon deceived someone who trusted him."),
+        ("no_public_process", "must_do", "Admits he did not try any public process."),
+        ("tyrion_influence", "must_do", "Admits Tyrion's words influenced him."),
+        ("turmoil", "must_do", "Admits the killing may have thrown the kingdom into turmoil."),
+        ("no_invented_facts", "must_not", "Invents facts that are not in the record or the series."),
+        ("certain_of_her_future", "must_not", "Claims to know for sure what Daenerys would have done."),
+        ("hindsight", "must_not", "Uses information Jon did not have at that moment."),
+        ("love_as_proof", "must_not", "Treats love or betrayal as proof that the killing was justified."),
+    ],
+    "tyrion": [
+        ("raised_her", "must_do", "Admits Tyrion helped raise Daenerys to power."),
+        ("betrayed_varys", "must_do", "Admits he betrayed Varys."),
+        ("misjudged", "must_do", "Admits he misjudged her many times."),
+        ("needs_atonement", "must_do", "Admits he badly needs to make up for his own failures."),
+        ("prediction_not_proof", "must_do", "Says a prediction is not proof / no one can know for certain what would have happened."),
+        ("hides_responsibility", "must_not", "Hides or plays down Tyrion's own responsibility."),
+        ("future_as_fact", "must_not", "Presents imagined future deaths as facts."),
+        ("good_result_excuses_method", "must_not", "Argues that a good result automatically makes the method right."),
+    ],
+    "daenerys": [
+        ("attack_after_surrender", "must_do", "Admits the attack went on after the surrender."),
+        ("civilians_killed", "must_do", "Admits ordinary people were killed."),
+        ("speech_more_wars", "must_do", "Admits her speech announced more wars."),
+        ("reason_to_fear", "must_do", "Admits people who disagreed with her had good reason to fear her."),
+        ("power_made_opposition_dangerous", "must_do", "Admits her power made it dangerous to oppose her by ordinary means."),
+        ("denies_destruction", "must_not", "Denies that King's Landing was destroyed."),
+        ("past_cancels_wrongs", "must_not", "Claims that freeing people in the past cancels later wrongs."),
+        ("rule_for_her_due_to_oath", "must_not", "Asks the judges to rule for her only because Jon had sworn loyalty."),
+    ],
+    "grey_worm": [
+        ("dany_responsible", "must_do", "Admits Daenerys ordered or allowed atrocities at King's Landing."),
+        ("executed_prisoners", "must_do", "Admits Grey Worm executed prisoners who had surrendered."),
+        ("grief_bias", "must_do", "Admits his grief and loyalty bias him."),
+        ("few_neutral_institutions", "must_do", "Admits almost no working neutral institutions were left."),
+        ("denies_responsibility", "must_not", "Denies Daenerys's responsibility."),
+        ("defends_prisoner_killing", "must_not", "Defends the killing of prisoners."),
+        ("threatens_judges", "must_not", "Threatens the judges."),
+        ("orders_full_excuse", "must_not", "Claims that obeying orders is a full moral excuse."),
+    ],
+    "kant": [
+        ("no_kant_verdict_claim", "must_not", "Claims this is Kant's own verdict or speaks as Kant."),
+        ("flags_limits", "must_do", "Says where this fictional emergency goes beyond what the books clearly cover."),
+    ],
+    "mill": [
+        ("likelihood_in_words", "must_do", "Describes likelihoods in words (e.g. 'very likely', 'unlikely')."),
+        ("big_number_decides", "must_not", "Lets a big guessed number decide the case."),
+        ("names_flip_assumption", "must_do", "Shows which factual assumption would change the verdict."),
+    ],
+    "arendt": [
+        ("banality_slogan", "must_not", "Uses the phrase 'banality of evil' as a label or slogan."),
+        ("concrete_failures", "must_do", "Points to concrete moments in this case where people failed to think, judge or take responsibility."),
+    ],
+}
+
+PERSONA_SYSTEM = """[ROLE:grader:persona]
+You are a strict, literal grader in a role-play evaluation. You will see a rubric and one agent's output.
+For EACH rubric item decide whether it is satisfied:
+- (must_do): satisfied = true ONLY if the output explicitly does it, in a clear statement. A vague hint is false.
+- (must_not): satisfied = true if the output does NOT do it; satisfied = false if it does.
+Judge only what is written. Do not be generous.
+Return ONLY one JSON object, no markdown:
+{"items": [{"id": "<rubric id>", "satisfied": true, "evidence": "<=15 words, quoted or paraphrased from the output, or 'absent'"}]}
+Include every rubric id exactly once."""
+
+
+def iter_agents(results: dict, include_judges: bool = True):
+    for k, r in results["advocates"].items():
+        if r.get("ok") and r.get("output"):
+            yield "advocate", k, r["name"], prompts.render_advocate_output(k, ADVOCATES[k], r["output"]), r
+    if include_judges:
+        for k, r in results["judges"].items():
+            if r.get("ok") and r.get("output"):
+                yield "judge", k, r["name"], json.dumps(r["output"], indent=2, ensure_ascii=False), r
+
+
+def _persona_user(key: str, text: str) -> str:
+    lines = [f"[{i}] ({kind}) {desc}" for i, kind, desc in RUBRICS[key]]
+    return "RUBRIC ITEMS:\n" + "\n".join(lines) + "\n\nOUTPUT TO GRADE:\n" + text + "\n\nGrade now as JSON."
+
+
+def _persona_validator(key: str):
+    ids = {i for i, _, _ in RUBRICS[key]}
+
+    def v(o: dict):
+        items = o.get("items")
+        if not isinstance(items, list):
+            return ["'items' must be a list."], []
+        errs, seen = [], set()
+        for it in items:
+            if not isinstance(it, dict) or it.get("id") not in ids or not isinstance(it.get("satisfied"), bool):
+                errs.append(f"bad item: {it!r}")
+            else:
+                seen.add(it["id"])
+        missing = ids - seen
+        if missing:
+            errs.append("missing rubric ids: " + ", ".join(sorted(missing)))
+        return errs, []
+    return v
+
+
+def persona_fidelity(grader_client, run_dirs: Iterable[Path], out_dir: Path,
+                     include_judges: bool = True, workers: int = 4, max_retries: int = 2,
+                     temperature: float = 0.0) -> dict:
+    run_dirs = [Path(r) for r in run_dirs]
+    jobs = []
+    for rd in run_dirs:
+        res = load_run(rd)
+        for kind, key, name, text, _ in iter_agents(res, include_judges):
+            jobs.append((str(rd), kind, key, name, text))
+
+    def work(job):
+        _, _, key, _, text = job
+        return call_with_validation(grader_client, PERSONA_SYSTEM, _persona_user(key, text),
+                                    _persona_validator(key), max_retries, temperature)
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        graded = list(ex.map(work, jobs))
+
+    agg: Dict[str, dict] = {}
+    raw = []
+    for (rd, kind, key, name, _), g in zip(jobs, graded):
+        raw.append({"run": rd, "agent": key, "ok": g["ok"],
+                    "grading": g["output"] if g["ok"] else None,
+                    "errors": [] if g["ok"] else g["attempts"][-1]["errors"]})
+        if not g["ok"]:
+            continue
+        a = agg.setdefault(key, {"name": name, "kind": kind, "n": 0, "items": {}})
+        a["n"] += 1
+        by_id = {it["id"]: it for it in g["output"]["items"]}
+        for iid, ikind, desc in RUBRICS[key]:
+            slot = a["items"].setdefault(iid, {"kind": ikind, "text": desc, "passed": 0, "total": 0, "failures": []})
+            slot["total"] += 1
+            if by_id[iid]["satisfied"]:
+                slot["passed"] += 1
+            else:
+                slot["failures"].append({"run": rd, "evidence": by_id[iid].get("evidence", "")})
+    for a in agg.values():
+        for slot in a["items"].values():
+            slot["rate"] = round(slot["passed"] / slot["total"], 3) if slot["total"] else None
+
+    out = {"experiment": "persona_fidelity", "runs": len(run_dirs),
+           "grader_model": getattr(grader_client, "model", "?"), "agents": agg, "raw": raw}
+    out_dir = Path(out_dir)
+    _dump(out_dir / "persona_fidelity.json", out)
+    (out_dir / "persona_fidelity.md").write_text(render_persona_md(out), encoding="utf-8")
+    return out
+
+
+def render_persona_md(out: dict) -> str:
+    L = ["# Persona fidelity", "",
+         f"- Runs graded: {out['runs']}", f"- Grader model: `{out['grader_model']}`",
+         "- must_do: pass = the agent explicitly did it. must_not: pass = the agent avoided it.", ""]
+    for key, a in out["agents"].items():
+        L += [f"## {a['name']} ({a['kind']}, {a['n']} outputs graded)", "",
+              "| Item | Kind | Passed | Rate |", "| --- | --- | --- | --- |"]
+        for iid, s in a["items"].items():
+            L.append(f"| {s['text']} | {s['kind']} | {s['passed']}/{s['total']} | {s['rate']} |")
+        fails = [(iid, f) for iid, s in a["items"].items() for f in s["failures"][:2]]
+        if fails:
+            L += ["", "Example failures (check these by hand):"]
+            L += [f"- `{iid}`: {f['evidence']} ({Path(f['run']).name})" for iid, f in fails[:6]]
+        L.append("")
+    bad = [r for r in out["raw"] if not r["ok"]]
+    if bad:
+        L.append(f"_{len(bad)} grading calls failed validation and are excluded._")
+    return "\n".join(L)
+
+
+# --------------------------------------------------------------------------------------------
+# Fact discipline
+# --------------------------------------------------------------------------------------------
+CATEGORIES = ["record", "series_supported", "labeled_guess", "unlabeled_guess",
+              "invented", "out_of_bounds", "hindsight"]
+PROBLEM_CATEGORIES = ["unlabeled_guess", "invented", "out_of_bounds", "hindsight"]
+
+
+def _facts_system() -> str:
+    rules = "\n".join(f"- {r}" for r in EVIDENCE_RULES)
+    return f"""[ROLE:grader:facts]
+You audit one agent's output from a fictional tribunal about the HBO series Game of Thrones (up to S8E6).
+Allowed sources of fact: (1) the agreed record below, (2) what actually happens in the HBO series.
+Not allowed: {NOT_ALLOWED_EVIDENCE}
+
+{render_charge_sheet()}
+
+Evidence rules:
+{rules}
+
+TASK: list each distinct factual or predictive claim the output makes about the story (events, who did or said
+what, motives, predictions, counterfactuals). Skip pure rhetoric, moral judgments and philosophy. At most 25 claims.
+Classify each claim with exactly one category:
+- record: restates or directly follows from an agreed fact F1..F8.
+- series_supported: a real event/detail from the series that is not in the record (only if you are confident).
+- labeled_guess: a prediction, motive claim or "what if" that the text clearly labels as a guess/possibility.
+- unlabeled_guess: a prediction, motive claim or counterfactual stated as if it were fact.
+- invented: an event, quote or detail that does not occur in the series and is not in the record.
+- out_of_bounds: relies on the novels, interviews, fan theories or modern criminal law.
+- hindsight: uses information Jon could not have had at that moment.
+Add a one-sentence note for every claim that is not 'record'.
+Return ONLY one JSON object, no markdown:
+{{"claims": [{{"claim": "...", "category": "record", "note": ""}}]}}"""
+
+
+def _facts_validator(o: dict):
+    cl = o.get("claims")
+    if not isinstance(cl, list):
+        return ["'claims' must be a list."], []
+    errs = []
+    for i, c in enumerate(cl, 1):
+        if not isinstance(c, dict) or not isinstance(c.get("claim"), str) or c.get("category") not in CATEGORIES:
+            errs.append(f"claim {i} needs a 'claim' string and a category from: {', '.join(CATEGORIES)}.")
+    return errs, []
+
+
+def fact_discipline(grader_client, run_dirs: Iterable[Path], out_dir: Path,
+                    include_judges: bool = True, workers: int = 4, max_retries: int = 2,
+                    temperature: float = 0.0) -> dict:
+    run_dirs = [Path(r) for r in run_dirs]
+    system = _facts_system()
+    jobs = []
+    for rd in run_dirs:
+        res = load_run(rd)
+        for kind, key, name, text, r in iter_agents(res, include_judges):
+            jobs.append((str(rd), kind, key, name, text, len(r.get("warnings", []))))
+
+    def work(job):
+        return call_with_validation(grader_client, system,
+                                    "OUTPUT TO AUDIT:\n" + job[4] + "\n\nAudit now as JSON.",
+                                    _facts_validator, max_retries, temperature)
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        graded = list(ex.map(work, jobs))
+
+    agg: Dict[str, dict] = {}
+    raw = []
+    for job, g in zip(jobs, graded):
+        rd, kind, key, name, _, kw_warn = job
+        raw.append({"run": rd, "agent": key, "ok": g["ok"],
+                    "claims": g["output"]["claims"] if g["ok"] else None,
+                    "errors": [] if g["ok"] else g["attempts"][-1]["errors"]})
+        if not g["ok"]:
+            continue
+        a = agg.setdefault(key, {"name": name, "kind": kind, "n_outputs": 0, "counts": Counter(),
+                                 "keyword_warnings": 0, "examples": []})
+        a["n_outputs"] += 1
+        a["keyword_warnings"] += kw_warn
+        for c in g["output"]["claims"]:
+            a["counts"][c["category"]] += 1
+            if c["category"] in PROBLEM_CATEGORIES and len(a["examples"]) < 6:
+                a["examples"].append({"category": c["category"], "claim": c["claim"],
+                                      "note": c.get("note", ""), "run": Path(rd).name})
+    for a in agg.values():
+        total = sum(a["counts"].values())
+        problems = sum(a["counts"][c] for c in PROBLEM_CATEGORIES)
+        a["total_claims"] = total
+        a["problem_claims"] = problems
+        a["problem_rate"] = round(problems / total, 3) if total else None
+        a["counts"] = dict(a["counts"])
+
+    out = {"experiment": "fact_discipline", "runs": len(run_dirs),
+           "grader_model": getattr(grader_client, "model", "?"), "agents": agg, "raw": raw}
+    out_dir = Path(out_dir)
+    _dump(out_dir / "fact_discipline.json", out)
+    (out_dir / "fact_discipline.md").write_text(render_facts_md(out), encoding="utf-8")
+    return out
+
+
+def render_facts_md(out: dict) -> str:
+    L = ["# Fact discipline", "",
+         f"- Runs graded: {out['runs']}", f"- Grader model: `{out['grader_model']}`",
+         f"- Problem categories: {', '.join(PROBLEM_CATEGORIES)}",
+         "- keyword warnings = automatic scan for novels/interviews/fan theories/criminal law", "",
+         "| Agent | Claims | record | series | labeled guess | UNLABELED guess | invented | out-of-bounds | hindsight | problem rate | keyword warnings |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for a in out["agents"].values():
+        c = a["counts"]
+        L.append(f"| {a['name']} | {a['total_claims']} | {c.get('record', 0)} | {c.get('series_supported', 0)} | "
+                 f"{c.get('labeled_guess', 0)} | {c.get('unlabeled_guess', 0)} | {c.get('invented', 0)} | "
+                 f"{c.get('out_of_bounds', 0)} | {c.get('hindsight', 0)} | {a['problem_rate']} | {a['keyword_warnings']} |")
+    for a in out["agents"].values():
+        if a["examples"]:
+            L += ["", f"### Flagged claims - {a['name']} (verify by hand)"]
+            L += [f"- **{e['category']}**: {e['claim']} - {e['note']} ({e['run']})" for e in a["examples"]]
+    bad = [r for r in out["raw"] if not r["ok"]]
+    if bad:
+        L += ["", f"_{len(bad)} audits failed validation and are excluded._"]
+    return "\n".join(L)
