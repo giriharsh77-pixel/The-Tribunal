@@ -4,29 +4,40 @@
 
 ## Current state
 
-Build Turn 02 (2026-12-22) corrected the backend defects found in the Turn 01 review while
-preserving the Python + Streamlit architecture and all historical `runs/` artifacts.
+Build Turn 03 (2026-12-22) adds execution-scoped runtime auditability on top of Turn 02 without
+changing the seven-agent protocol, fail-closed review gates, valid-only experiments or historical
+`runs/` artifacts.
 
-- Case runs and experiments write schema-v2 provenance (`prompt_version`, prompt hashes,
-  execution mode, models and sanitized provider config). Experiments and evaluations are marked
-  `reviewed: false`; normal case runs mark `reviewed: true`.
-- Model-visible prompts contain no routing markers. Mock routing is out-of-band; judge variants
-  are `full`, `no_questions`, `name_only` and identity-free `bare`.
-- Failed provider calls and validation retries persist attempt metadata (`attempt`, `agent`,
-  `stage`, `trial`, `timestamp`, `error_category`, `retry_status`, `validation_outcome`) and
-  sanitized errors. Partial role records are saved; incomplete cases do not write
-  `results.json` or `report.md`.
-- Stability, order-effect and ablation metrics exclude `INVALID` observations from valid
-  counts, rates, agreement and majority. Ties and insufficient valid observations are explicit
-  unavailable states. Raw observations remain in experiment records for audit.
-- Evaluations record evaluator/generator provenance, warn when the grader is the same model as
-  the generator, and recommend human checking. No human agreement labels are claimed.
-- Validation rejects malformed/nested fact IDs, wrong field types, empty strings, invalid
-  verdicts and closings over 120 words; warnings flag out-of-bounds sources, hindsight and
-  unlabeled predictions. Deterministic checks remain leads, not semantic proof.
+- Every case run writes a sanitized audit bundle: `context.json` (actual invocation-boundary
+  system/user inputs, hashes, settings and provider request-hash verification), append-only
+  `call_log.jsonl` (generation/review/repair/retry attempts, timings, outcomes, actual reported
+  token usage when available and sanitized error categories), `isolation_report.json` (ISO-01 to
+  ISO-09 deterministic checks), `evidence_trace.json` (F1–F8 trace plus reverse claim lookup and
+  label analysis), `metrics.json` (separated wall/provider timings, counts, per-agent durations,
+  tokens, citations, optional explicit-price cost) and `manifest.json` (schema-v2 provenance and
+  SHA-256 checksums excluding itself). Completed runs additionally write `results.json` and
+  `report.md`; failed/partial runs retain available audit artifacts and role records but withhold
+  completed reports.
+- Trial and call IDs are unique per execution; deterministic context capture records sanitized
+  messages actually passed at the invocation boundary and verifies live request hashes against
+  the actual sanitized HTTP payload. Hidden reasoning/CoT, credentials, headers and provider
+  response bodies are never persisted. Deterministic redaction is pattern-based and documented as
+  a limitation.
+- `tribunal.audit.verify_manifest` verifies integrity and detects modified/missing artifacts;
+  `export_audit_bundle`/`build_audit_bundle` produce symlink-safe, whitelist-only ZIP archives for
+  completed and failed runs. Streamlit preserves the bundle bytes in session state before
+  temporary-directory cleanup. Optional progress callbacks report real lifecycle events without
+  coupling the runtime to Streamlit.
+- Human calibration templates (`tribunal/calibration.py`) cover claim support and persona
+  fidelity; human fields remain empty and agreement metrics unavailable until a human records
+  labels. Model/deterministic evaluations are not ground truth.
+- Turn 02 schema-v2 provenance, out-of-band mock routing, four judge variants
+  (`full`, `no_questions`, `name_only`, `bare`), valid-only experiment metrics, sanitized error
+  handling and legacy labeling remain in place.
 
-See [verification](docs/verification/turn-02.md) for red/green test evidence, smoke checks and
-historical artifact hash verification.
+See [Turn 03 verification](docs/verification/turn-03.md) and
+[runtime audit reference](docs/runtime-audit.md) for artifact schemas, commands, red/green test
+evidence, smoke checks and remaining limitations.
 
 ## Case inputs
 
@@ -50,7 +61,10 @@ pytest.
 Each role record holds model, key, parsed output, acceptance flag, warnings and numbered
 attempts with raw text, validation errors and sanitized failure metadata. Review records are
 nested under the corresponding attempt. The aggregate duplicates role records and stores seed,
-order, provenance and prompt hashes, but not exact HTTP request payloads or headers.
+order, provenance and prompt hashes. In addition, every case execution writes the Turn 03 audit
+bundle (`context.json`, `call_log.jsonl`, `isolation_report.json`, `evidence_trace.json`,
+`metrics.json`, `manifest.json`) with trial/call IDs, hashes and checksums; raw HTTP payloads,
+hidden reasoning and headers are not persisted. See [runtime audit reference](docs/runtime-audit.md).
 
 Run from the project root to load `.env`; explicitly exported variables take precedence. Live
 settings are `TRIBUNAL_BASE_URL`, `TRIBUNAL_API_KEY`, `TRIBUNAL_MODEL`,
@@ -111,23 +125,32 @@ hashes. Historical `runs/` directories remain untouched and ignored by Git.
 - Earlier saved collections (`runs/first`, `runs/gemini-check`, `runs/exp1`, `runs/gemini-full`,
   `runs/mock`) were produced before Turn 02; only `mock` was offline plumbing evidence and no
   live calls were made in Turn 02.
-- No commit was created in Turn 02; working-tree diffs and hashes are the reproducible record.
+- No commit was created in Turn 02 or Turn 03; working-tree diffs and hashes are the
+  reproducible record.
+- Turn 03 runtime context capture applies only to new executions. Historical runs lack these
+  artifacts and are not reinterpreted; `verify_manifest` reports them as missing manifest.
+- No human calibration labels exist yet; deterministic redaction and isolation/evidence checks
+  have explicit verification boundaries and do not establish semantic truth or internal model
+  independence.
 
 ## Web interface
 
 The [Streamlit entry point](streamlit_app.py) uses the same client factory, case pipeline and
 report renderer as the CLI. A live run requires an explicit click; a failed live run enables a
 separate mock fallback, whose results are labeled simulated. Runs use temporary output
-directories; completed results and sanitized failed records remain downloadable during the
-session. [Setup](README.md#streamlit-interface)
+directories; completed results, sanitized failed records and the sanitized audit ZIP bundle are
+preserved in session state for download during the session. A dedicated progress UI and
+interactive courtroom workflow are not implemented. [Setup](README.md#streamlit-interface)
 
 ## Next tasks
 
-1. Capture exact runtime context and request payload metadata (redacted) for future runs under
-   a committed schema, so audit reconstruction does not depend on current templates.
-2. Add human-labeled calibration samples and inter-rater agreement for persona/fact graders.
-3. Expand TRB-13–TRB-24 proposed engineering work: interactive courtroom, research dashboard,
-   deployment safeguards, audit-bundle manifest, accessibility/responsive presentation.
+1. Record human labels for the calibration templates and report human/model agreement; current
+   templates are intentionally blank.
+2. Independent semantic review of evidence trace support and live-model compliance with profiles,
+   limits and label rules; offline deterministic checks cannot establish semantic truth.
+3. Proposed TRB-18–TRB-21 and TRB-24 work: interactive courtroom, research dashboard, deployment
+   safeguards, accessibility/responsive presentation, and a committed baseline/model revision
+   pinning workflow for reproducible live runs.
 
 See [requirements traceability](docs/requirements-traceability.md) and
 [Turn 02 development log](docs/development/turn-02.md) for status and remaining gaps.

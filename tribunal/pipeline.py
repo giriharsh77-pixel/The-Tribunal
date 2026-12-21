@@ -9,7 +9,15 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import prompts
-from .llm import LLMError, extract_json, invoke_client, sanitize_error_text
+from .audit import TrialAudit, provider_name
+from .llm import (
+    LLMError,
+    extract_json,
+    invoke_client,
+    sanitize_error_text,
+    sanitize_value,
+    sanitize_visible_text,
+)
 from .profiles import ADVOCATES, JUDGES
 from .provenance import (
     SCHEMA_VERSION,
@@ -37,7 +45,12 @@ def _error_category(exc: BaseException) -> str:
         cleaned = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in str(raw).lower())
         cleaned = cleaned.strip("_")
         return cleaned[:60] or "provider_error"
-    return "provider_error"
+    text = str(exc).lower()
+    if "failed validation" in text or "failed asset pack review" in text:
+        return "validation_rejection"
+    if isinstance(exc, PipelineError):
+        return "pipeline_error"
+    return "runtime_error"
 
 
 def _attempt_base(attempt_no: int, *, stage: str, agent: Optional[str],
@@ -49,6 +62,60 @@ def _attempt_base(attempt_no: int, *, stage: str, agent: Optional[str],
         "stage": stage,
         "timestamp": timestamp,
     }
+
+
+def _call_attempt_kind(stage: str, attempt_no: int) -> str:
+    if stage == "pack_review":
+        return "review"
+    return "generation" if attempt_no == 1 else "repair"
+
+
+def _usage_available(usage: Optional[dict]) -> bool:
+    if not isinstance(usage, dict):
+        return False
+    return any(isinstance(usage.get(k), int) and not isinstance(usage.get(k), bool)
+               for k in ("input_tokens", "output_tokens", "total_tokens"))
+
+
+def _append_call_log(audit: TrialAudit, *, client, call_id: str, agent: Optional[str],
+                     stage: str, attempt_no: int, started_at: str, ended_at: str,
+                     duration_ms: float, status: str, validation_outcome: str,
+                     review_outcome: Optional[str], retry_status: Optional[str],
+                     error_category: Optional[str], output_text: Optional[str],
+                     observer, parent_call_id: Optional[str],
+                     review_call_ids: Optional[List[str]]) -> None:
+    usage = getattr(observer, "usage", None) if observer is not None else None
+    available = _usage_available(usage)
+    record = {
+        "call_id": call_id,
+        "trial_id": audit.trial_id,
+        "agent": agent,
+        "stage": stage,
+        "attempt": attempt_no,
+        "attempt_kind": _call_attempt_kind(stage, attempt_no),
+        "parent_call_id": parent_call_id,
+        "started_at": started_at,
+        "ended_at": ended_at,
+        "duration_ms": round(max(0.0, float(duration_ms)), 3),
+        "model": getattr(client, "model", "?"),
+        "provider": provider_name(client),
+        "execution_mode": execution_mode(client),
+        "status": status,
+        "validation_outcome": validation_outcome,
+        "review_outcome": review_outcome,
+        "retry_status": retry_status,
+        "error_category": error_category,
+        "usage_available": available,
+        "input_tokens": usage.get("input_tokens") if available else None,
+        "output_tokens": usage.get("output_tokens") if available else None,
+        "total_tokens": usage.get("total_tokens") if available else None,
+        "output_text": sanitize_visible_text(output_text) if output_text is not None else None,
+        "review_call_ids": (
+            [call_id] + list(review_call_ids or [])
+            if stage != "pack_review" else list(review_call_ids or [])
+        ),
+    }
+    audit.append_call_log(record)
 
 
 def call_with_validation(
@@ -64,6 +131,11 @@ def call_with_validation(
     agent: Optional[str] = None,
     trial: Optional[str] = None,
     route: Optional[Tuple[str, str]] = None,
+    audit: Optional[TrialAudit] = None,
+    prompt_variant: Optional[str] = None,
+    visible_context: Optional[dict] = None,
+    parent_call_id: Optional[str] = None,
+    emit_lifecycle: bool = True,
 ) -> dict:
     """Call the model, parse JSON, validate, and persist every attempt.
 
@@ -76,23 +148,42 @@ def call_with_validation(
     obj = None
     prompt_user = user
     last_warnings: List[str] = []
+    system_visible = sanitize_visible_text(system)
+    lifecycle = (audit is not None and emit_lifecycle
+                 and stage in ("advocate", "judge"))
+
+    if lifecycle:
+        audit.emit_event("agent_started", stage=stage, agent=agent, attempt=1)
 
     for i in range(max_retries + 1):
         has_more = i < max_retries
-        timestamp = utc_timestamp()
         attempt_no = i + 1
+        if i > 0 and audit is not None and emit_lifecycle:
+            audit.emit_event("retry_started", stage=stage, agent=agent, attempt=attempt_no)
+        started_at = utc_timestamp()
+        started_mono = time.monotonic()
+        call_id = audit.new_call_id() if audit is not None else None
+        observer = audit.new_observer() if audit is not None else None
+        current_user = sanitize_visible_text(prompt_user)
 
         provider_exc: Optional[BaseException] = None
         raw = None
         try:
-            raw = invoke_client(client, route, system, prompt_user, temperature=temperature)
+            raw = invoke_client(
+                client, route, system_visible, current_user,
+                temperature=temperature, observer=observer,
+            )
         except Exception as exc:  # provider/transport failure
             provider_exc = exc
+
+        ended_mono = time.monotonic()
+        duration_ms = (ended_mono - started_mono) * 1000.0
+        ended_at = utc_timestamp()
 
         if provider_exc is not None:
             category = _error_category(provider_exc)
             attempt = _attempt_base(attempt_no, stage=stage, agent=agent, trial=trial,
-                                    timestamp=timestamp)
+                                    timestamp=started_at)
             attempt.update({
                 "raw": None,
                 "errors": [
@@ -103,16 +194,59 @@ def call_with_validation(
                 "validation_outcome": "provider_error",
                 "retry_status": "retry_scheduled" if has_more else "exhausted",
             })
+            if call_id is not None:
+                attempt["call_id"] = call_id
             attempts.append(attempt)
+            if audit is not None and call_id is not None:
+                audit.record_context(
+                    call_id=call_id, agent=agent, stage=stage, attempt=attempt_no,
+                    timestamp=started_at, system_message=system_visible,
+                    user_message=current_user,
+                    additional_visible_context=visible_context or {},
+                    prompt_variant=prompt_variant, parent_call_id=parent_call_id,
+                    client=client, temperature=temperature, observer=observer,
+                )
+                _append_call_log(
+                    audit, client=client, call_id=call_id, agent=agent, stage=stage,
+                    attempt_no=attempt_no, started_at=started_at, ended_at=ended_at,
+                    duration_ms=duration_ms, status="provider_error",
+                    validation_outcome="provider_error", review_outcome=None,
+                    retry_status=attempt["retry_status"], error_category=category,
+                    output_text=None, observer=observer, parent_call_id=parent_call_id,
+                    review_call_ids=[],
+                )
             if has_more:
                 continue
             break
 
-        raw_text = raw if isinstance(raw, str) else str(raw)
+        raw_original = raw if isinstance(raw, str) else str(raw)
+        raw_text = sanitize_visible_text(raw_original)
+        if audit is not None and call_id is not None:
+            audit.record_context(
+                call_id=call_id, agent=agent, stage=stage, attempt=attempt_no,
+                timestamp=started_at, system_message=system_visible,
+                user_message=current_user,
+                additional_visible_context=visible_context or {},
+                prompt_variant=prompt_variant, parent_call_id=parent_call_id,
+                client=client, temperature=temperature, observer=observer,
+            )
+            if stage != "pack_review":
+                audit.emit_event(
+                    "generation_completed", stage=stage, agent=agent,
+                    attempt=attempt_no, call_id=call_id,
+                    duration_ms=round(duration_ms, 3),
+                )
+
         try:
-            obj = extract_json(raw_text)
+            # Parse the raw public response first; sanitize the structured values only.
+            # Sanitizing raw JSON text before parsing could alter string content/quotes.
+            parsed = extract_json(raw_original)
+            obj = sanitize_value(parsed)
             errors, warnings = validator(obj)
+            errors = sanitize_value(list(errors)) if isinstance(errors, (list, tuple)) else [str(errors)]
+            warnings = sanitize_value(list(warnings)) if isinstance(warnings, (list, tuple)) else []
         except Exception as exc:  # unparseable or malformed structure
+            obj = None
             errors = [
                 f"could not parse/validate output: {type(exc).__name__}: "
                 f"{sanitize_error_text(str(exc), limit=240)}"
@@ -121,7 +255,7 @@ def call_with_validation(
         last_warnings = warnings
 
         attempt = _attempt_base(attempt_no, stage=stage, agent=agent, trial=trial,
-                                timestamp=timestamp)
+                                timestamp=started_at)
         attempt.update({
             "raw": raw_text,
             "errors": errors,
@@ -131,11 +265,30 @@ def call_with_validation(
             "retry_status": "retry_scheduled" if errors and has_more else
                             ("exhausted" if errors else "accepted"),
         })
+        if call_id is not None:
+            attempt["call_id"] = call_id
         attempts.append(attempt)
 
-        if review_pack and not errors:
+        if audit is not None and stage != "pack_review":
+            audit.emit_event(
+                "validation_completed", stage=stage, agent=agent,
+                attempt=attempt_no, call_id=call_id,
+                validation_outcome=attempt["validation_outcome"],
+                error_count=len(attempt["errors"]),
+            )
+
+        review_outcome: Optional[str] = "not_requested"
+        review_call_ids: List[str] = []
+        force_break = False
+
+        if review_pack and not attempt["errors"]:
+            if audit is not None:
+                audit.emit_event(
+                    "review_started", stage=stage, agent=agent,
+                    attempt=attempt_no, call_id=call_id,
+                )
             assignment = json.dumps(
-                {"assignment": system, "input": user, "draft": obj},
+                {"assignment": system_visible, "input": current_user, "draft": obj},
                 ensure_ascii=False,
             )
             review = call_with_validation(
@@ -150,33 +303,93 @@ def call_with_validation(
                 agent=agent,
                 trial=trial,
                 route=("grader", "pack"),
+                audit=audit,
+                prompt_variant="pack_review",
+                visible_context={},
+                parent_call_id=call_id,
+                emit_lifecycle=False,
             )
+            if audit is not None:
+                audit.emit_event(
+                    "review_completed", stage=stage, agent=agent,
+                    attempt=attempt_no, call_id=call_id,
+                    review_ok=bool(review.get("ok")),
+                )
             attempt["pack_review"] = review
+            review_call_ids = [
+                a.get("call_id") for a in review.get("attempts", [])
+                if isinstance(a, dict) and a.get("call_id")
+            ]
+            if call_id is not None:
+                # Includes the parent generation call id and review-chain call ids.
+                attempt["review_call_ids"] = [call_id] + review_call_ids
             if not review["ok"]:
+                errors = list(attempt["errors"])
                 errors.append("Could not obtain a valid asset pack review.")
                 attempt["errors"] = errors
                 attempt["validation_outcome"] = "review_failed"
                 attempt["retry_status"] = "exhausted"
-                break
-            for category, findings in review["output"].items():
-                errors.extend(f"{category}: {finding}" for finding in findings)
-            attempt["errors"] = errors
-            if not errors:
-                attempt["validation_outcome"] = "validated"
-                attempt["retry_status"] = "accepted"
-            elif not has_more:
-                attempt["validation_outcome"] = "validation_failed"
-                attempt["retry_status"] = "exhausted"
+                review_outcome = "failed"
+                force_break = True
             else:
-                attempt["validation_outcome"] = "validation_failed"
-                attempt["retry_status"] = "retry_scheduled"
+                errors = list(attempt["errors"])
+                output = review.get("output") if isinstance(review.get("output"), dict) else {}
+                for category, findings in output.items():
+                    if isinstance(findings, list):
+                        errors.extend(f"{category}: {finding}" for finding in findings)
+                attempt["errors"] = sanitize_value(errors)
+                if not errors:
+                    attempt["validation_outcome"] = "validated"
+                    attempt["retry_status"] = "accepted"
+                    review_outcome = "passed"
+                else:
+                    review_outcome = "failed"
+                    if not has_more:
+                        attempt["validation_outcome"] = "validation_failed"
+                        attempt["retry_status"] = "exhausted"
+                    else:
+                        attempt["validation_outcome"] = "validation_failed"
+                        attempt["retry_status"] = "retry_scheduled"
+        elif stage == "pack_review":
+            if attempt["errors"]:
+                review_outcome = "validation_failed"
+            else:
+                findings_present = False
+                if isinstance(obj, dict):
+                    findings_present = any(
+                        isinstance(value, list) and len(value) > 0
+                        for value in obj.values()
+                    )
+                review_outcome = "failed" if findings_present else "passed"
 
-        if not errors:
-            attempt["validation_outcome"] = "validated"
-            attempt["retry_status"] = "accepted"
-            return {"ok": True, "output": obj, "warnings": warnings, "attempts": attempts}
+        if audit is not None and call_id is not None:
+            _append_call_log(
+                audit, client=client, call_id=call_id, agent=agent, stage=stage,
+                attempt_no=attempt_no, started_at=started_at, ended_at=ended_at,
+                duration_ms=duration_ms, status="success",
+                validation_outcome=attempt["validation_outcome"],
+                review_outcome=review_outcome,
+                retry_status=attempt["retry_status"],
+                error_category=attempt.get("error_category"),
+                output_text=raw_text, observer=observer,
+                parent_call_id=parent_call_id, review_call_ids=review_call_ids,
+            )
 
-        if not has_more:
+        errors = list(attempt["errors"])
+        if not errors and attempt["validation_outcome"] == "validated":
+            if lifecycle:
+                audit.emit_event(
+                    "agent_completed", stage=stage, agent=agent,
+                    attempt=attempt_no, call_id=call_id, ok=True,
+                )
+            return {
+                "ok": True,
+                "output": obj,
+                "warnings": last_warnings,
+                "attempts": attempts,
+            }
+
+        if force_break or not has_more:
             break
         prompt_user = (
             user
@@ -186,6 +399,12 @@ def call_with_validation(
             + "\nReturn a corrected answer as a single JSON object only."
         )
 
+    if lifecycle:
+        audit.emit_event(
+            "agent_completed", stage=stage, agent=agent,
+            attempt=len(attempts), call_id=attempts[-1].get("call_id") if attempts else None,
+            ok=False,
+        )
     return {"ok": False, "output": obj, "warnings": last_warnings, "attempts": attempts}
 
 
@@ -200,7 +419,8 @@ def _validate_review(review: dict) -> Tuple[List[str], List[str]]:
 
 def run_advocate(client, key: str, max_retries: int = 2,
                  temperature: Optional[float] = None,
-                 trial_id: Optional[str] = None) -> dict:
+                 trial_id: Optional[str] = None,
+                 audit: Optional[TrialAudit] = None) -> dict:
     p = ADVOCATES[key]
     res = call_with_validation(
         client,
@@ -214,6 +434,8 @@ def run_advocate(client, key: str, max_retries: int = 2,
         agent=key,
         trial=trial_id,
         route=("advocate", key),
+        audit=audit,
+        prompt_variant="advocate",
     )
     res.update({
         "key": key,
@@ -229,6 +451,7 @@ def run_judge(
     client, key: str, advocate_blocks: List[str], max_retries: int = 2,
     temperature: Optional[float] = None, variant: str = "full", review_pack: bool = False,
     trial_id: Optional[str] = None,
+    audit: Optional[TrialAudit] = None,
 ) -> dict:
     p = JUDGES[key]
     res = call_with_validation(
@@ -243,6 +466,8 @@ def run_judge(
         agent=key,
         trial=trial_id,
         route=("judge", key),
+        audit=audit,
+        prompt_variant=variant,
     )
     res.update({
         "key": key,
@@ -264,13 +489,18 @@ def make_blocks(advocate_results: Dict[str, dict], order: List[str]) -> List[str
 def run_advocates(client, workers: int = 4, max_retries: int = 2,
                   temperature: Optional[float] = None,
                   out_dir: Optional[Path] = None,
-                  trial_id: Optional[str] = None) -> Dict[str, dict]:
+                  trial_id: Optional[str] = None,
+                  audit: Optional[TrialAudit] = None) -> Dict[str, dict]:
     _validate_retry_count(max_retries)
     if out_dir is not None:
         trial_id = trial_id or Path(out_dir).name
     keys = list(ADVOCATES)
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = {k: ex.submit(run_advocate, client, k, max_retries, temperature, trial_id) for k in keys}
+        futs = {
+            k: ex.submit(run_advocate, client, k, max_retries, temperature,
+                         trial_id, audit)
+            for k in keys
+        }
         results = {k: f.result() for k, f in futs.items()}
     if out_dir is not None:
         for key, result in results.items():
@@ -287,14 +517,15 @@ def run_advocates(client, workers: int = 4, max_retries: int = 2,
 def run_judges(client, advocate_results: Dict[str, dict], order: List[str], workers: int = 3,
                max_retries: int = 2, temperature: Optional[float] = None,
                variant: str = "full", review_pack: bool = False,
-               trial_id: Optional[str] = None) -> Dict[str, dict]:
+               trial_id: Optional[str] = None,
+               audit: Optional[TrialAudit] = None) -> Dict[str, dict]:
     """Each judge is a separate, stateless call. No judge ever sees another judge's ruling."""
     _validate_retry_count(max_retries)
     blocks = make_blocks(advocate_results, order)
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {
             k: ex.submit(run_judge, client, k, blocks, max_retries, temperature,
-                         variant, review_pack, trial_id)
+                         variant, review_pack, trial_id, audit)
             for k in JUDGES
         }
         return {k: f.result() for k, f in futs.items()}
@@ -302,7 +533,7 @@ def run_judges(client, advocate_results: Dict[str, dict], order: List[str], work
 
 def _dump(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(sanitize_value(obj), indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def _case_execution_mode(adv_client, judge_client) -> str:
@@ -320,69 +551,102 @@ def run_case(
     max_retries: int = 2,
     adv_temperature: Optional[float] = None,
     judge_temperature: Optional[float] = None,
+    on_event=None,
+    pricing: Optional[dict] = None,
 ) -> dict:
     _validate_retry_count(max_retries)
     out_dir = Path(out_dir)
-    trial_id = out_dir.name
+    out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    adv = run_advocates(
-        adv_client,
-        max_retries=max_retries,
-        temperature=adv_temperature,
-        out_dir=out_dir,
-        trial_id=trial_id,
+    start_mono = time.monotonic()
+    audit = TrialAudit(
+        out_dir, on_event=on_event, adv_client=adv_client, judge_client=judge_client,
+        seed=seed, pricing=pricing,
     )
+    trial_id = audit.trial_id
+    audit.emit_event("trial_started", stage="trial", seed=seed, shuffle=bool(shuffle))
 
     order = list(ADVOCATES)
     if shuffle:
         random.Random(seed).shuffle(order)
+    audit.advocate_order = list(order)
 
-    judges = run_judges(
-        judge_client,
-        adv,
-        order,
-        max_retries=max_retries,
-        temperature=judge_temperature,
-        review_pack=True,
-        trial_id=trial_id,
-    )
+    try:
+        adv = run_advocates(
+            adv_client,
+            max_retries=max_retries,
+            temperature=adv_temperature,
+            out_dir=out_dir,
+            trial_id=out_dir.name,
+            audit=audit,
+        )
 
-    advocate_prompts = {
-        k: prompt_digest(prompts.advocate_system(k, p)) for k, p in ADVOCATES.items()
-    }
-    results = {
-        "schema_version": SCHEMA_VERSION,
-        "run_id": trial_id,
-        "case_id": "TRB-JS-001",
-        "seed": seed,
-        "reviewed": True,
-        "execution_mode": _case_execution_mode(adv_client, judge_client),
-        "prompt_version": prompts.PROMPT_VERSION,
-        "prompt_hashes": {
-            "advocates": advocate_prompts,
-            "judges": judge_prompt_hashes(),
-        },
-        "generator_models": {
-            "advocates": getattr(adv_client, "model", "?"),
-            "judges": getattr(judge_client, "model", "?"),
-        },
-        "provider_config": {
-            "advocates": client_snapshot(adv_client),
-            "judges": client_snapshot(judge_client),
-        },
-        "advocate_order_shown_to_judges": order,
-        "advocate_model": getattr(adv_client, "model", "?"),
-        "judge_model": getattr(judge_client, "model", "?"),
-        "seconds": round(time.time() - t0, 1),
-        "advocates": adv,
-        "judges": judges,
-        "note": "Verdicts are reported separately and are never merged.",
-    }
-    for k, r in judges.items():
-        _dump(out_dir / "judges" / f"{k}.json", r)
-    rejected = [k for k, r in judges.items() if not r["ok"]]
-    if rejected:
-        raise PipelineError("Judge output failed validation for: " + ", ".join(rejected)
-                            + ". Inspect the saved judge attempts.")
-    _dump(out_dir / "results.json", results)
-    return results
+        audit.emit_event("judge_stage_started", stage="judge", order=order)
+        judges = run_judges(
+            judge_client,
+            adv,
+            order,
+            max_retries=max_retries,
+            temperature=judge_temperature,
+            review_pack=True,
+            trial_id=out_dir.name,
+            audit=audit,
+        )
+        for k, r in judges.items():
+            _dump(out_dir / "judges" / f"{k}.json", r)
+        rejected = [k for k, r in judges.items() if not r["ok"]]
+        if rejected:
+            raise PipelineError("Judge output failed validation for: " + ", ".join(rejected)
+                                + ". Inspect the saved judge attempts.")
+
+        advocate_prompts = {
+            k: prompt_digest(prompts.advocate_system(k, p)) for k, p in ADVOCATES.items()
+        }
+        results = sanitize_value({
+            "schema_version": SCHEMA_VERSION,
+            "run_id": out_dir.name,
+            "trial_id": trial_id,
+            "case_id": "TRB-JS-001",
+            "seed": seed,
+            "reviewed": True,
+            "execution_mode": _case_execution_mode(adv_client, judge_client),
+            "prompt_version": prompts.PROMPT_VERSION,
+            "prompt_hashes": {
+                "advocates": advocate_prompts,
+                "judges": judge_prompt_hashes(),
+            },
+            "generator_models": {
+                "advocates": getattr(adv_client, "model", "?"),
+                "judges": getattr(judge_client, "model", "?"),
+            },
+            "provider_config": {
+                "advocates": client_snapshot(adv_client),
+                "judges": client_snapshot(judge_client),
+            },
+            "advocate_order_shown_to_judges": order,
+            "advocate_model": getattr(adv_client, "model", "?"),
+            "judge_model": getattr(judge_client, "model", "?"),
+            "seconds": round(time.time() - t0, 1),
+            "advocates": adv,
+            "judges": judges,
+            "note": "Verdicts are reported separately and are never merged.",
+        })
+        _dump(out_dir / "results.json", results)
+        from .report import render_case_report
+        (out_dir / "report.md").write_text(render_case_report(results), encoding="utf-8")
+        duration_ms = (time.monotonic() - start_mono) * 1000.0
+        audit.finalize("completed", results=results, total_duration_ms=duration_ms)
+        audit.emit_event("trial_completed", stage="trial",
+                         duration_ms=round(duration_ms, 3))
+        return results
+    except Exception as exc:
+        duration_ms = (time.monotonic() - start_mono) * 1000.0
+        category = _error_category(exc)
+        try:
+            audit.finalize("failed", results=None, total_duration_ms=duration_ms,
+                           error_category=category)
+        except Exception:
+            # Preserve the original failure; partial audit files already written remain.
+            pass
+        audit.emit_event("trial_failed", stage="trial", error_category=category)
+        raise

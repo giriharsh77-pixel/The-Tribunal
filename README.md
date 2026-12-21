@@ -69,12 +69,24 @@ Stability tests need temperature above 0 (default is 0.7); graders default to 0.
 
 ```
 runs/exp1/<run>/report.md                      verdict table, rulings, arguments
+runs/exp1/<run>/results.json                   role records with schema-v2 provenance
+runs/exp1/<run>/call_log.jsonl                 incremental per-call lifecycle log
+runs/exp1/<run>/context.json                   exact sanitized model-visible inputs per call
+runs/exp1/<run>/isolation_report.json          ISO-01..09 context-isolation checks
+runs/exp1/<run>/evidence_trace.json            F1..F8 trace and claim reverse lookup
+runs/exp1/<run>/metrics.json                   timings, calls, reported usage, citations
+runs/exp1/<run>/manifest.json                  artifact checksums and provenance
 runs/exp1/<run>/experiments/stability.md       (+ .json)
 runs/exp1/<run>/experiments/order_effect.md
 runs/exp1/<run>/experiments/ablation.md
 runs/exp1/evals/persona_fidelity.md            (+ .json)
 runs/exp1/evals/fact_discipline.md
 ```
+Failed or partial runs keep available audit artifacts and individual role records but do not
+write `results.json` or `report.md`. Verify artifact integrity with
+`tribunal.audit.verify_manifest(run_dir)` and create a safe ZIP with
+`tribunal.audit.export_audit_bundle(run_dir, out_path)`. See
+[docs/runtime-audit.md](docs/runtime-audit.md) for artifact schemas and limits.
 In a normal case run, each structurally valid argument or ruling receives a separate asset-pack review by the same role model at temperature 0. The reviewer sees the assignment, original input and one draft. It checks evidence (including individual predictions), role obligations, and the substance of the required fields. Findings go back to the author for revision. Each role JSON retains the review and validation attempts. Exhausted validation stops the case before a final report is written.
 
 A first-pass success uses 14 calls per case (seven drafts and seven reviews). Retries add calls. The three judge experiments measure the supplied prompt variants directly without the case review step. Mock reviews exercise the workflow with fixed responses. Live reviews express model judgments and can miss violations.
@@ -101,8 +113,15 @@ A first-pass success uses 14 calls per case (seven drafts and seven reviews). Re
 
 - Graded experiments (3, 4) depend on the grader model. Use a strong, different model and hand-label
   about 20 graded items to report grader agreement. New evaluation artifacts warn when the
-  grader model matches the generator model and recommend human checking; no human calibration
-  data exists yet.
+  grader model matches the generator model and recommend human checking; human calibration
+  templates exist in `tribunal/calibration.py` but no human labels are recorded yet.
+- Context-isolation checks inspect captured model-visible inputs and provenance only; they do not
+  prove internal model independence or semantic fairness. Evidence trace records citation links
+  and label leads only; semantic support remains unverified until human review.
+- Deterministic secret redaction covers known credential patterns and never persists hidden
+  reasoning/CoT, request headers or provider response bodies; it cannot guarantee detection of
+  arbitrary private text. Manifest checksums prove artifact integrity, not reproducible live
+  generation.
 - With few repeats, rates are rough. Report counts (e.g. 7/10), not only percentages. Rates
   require at least 2 valid observations and invalid outputs are excluded, not counted as verdicts.
 - Mock runs only prove the plumbing works, never report mock numbers.
@@ -118,6 +137,10 @@ tribunal/prompts.py       prompt builders (judge variants: full / no_questions /
 tribunal/llm.py           OpenAI-compatible client, mock client, sanitized errors, JSON extraction
 tribunal/validate.py      structural and evidence validators/warnings
 tribunal/pipeline.py      orchestration, retries, review gates, partial failure persistence
+tribunal/audit.py         trial audit writer, context/call log capture and finalization
+tribunal/audit_analysis.py  isolation checks, evidence trace and runtime metrics
+tribunal/audit_bundle.py  manifest checksums, integrity verification and safe ZIP export
+tribunal/calibration.py   human-review calibration templates and agreement helpers
 tribunal/experiments.py   stability, order effect, ablation (valid-only metrics)
 tribunal/evals.py         persona fidelity and fact discipline (LLM-graded + provenance)
 tribunal/provenance.py    schema-v2 provenance, prompt hashes, safe config snapshots
@@ -126,6 +149,9 @@ tribunal/cli.py           command line
 scripts/run_all.sh        runs everything
 tests/test_pipeline.py    baseline pytest suite (mock model)
 tests/test_turn02_regressions.py  Turn 02 correctness regressions
+tests/test_turn03_runtime_audit.py  Turn 03 runtime audit bundle regressions
+tests/test_turn03_isolation_evidence.py  Turn 03 isolation/evidence regressions
+docs/runtime-audit.md     artifact schemas, execution flow, limits and verification commands
 ```
 
 ## Streamlit interface
@@ -134,7 +160,8 @@ Install with `python -m pip install -r requirements.txt` and start the app with
 `python -m streamlit run streamlit_app.py`. Select **Run live tribunal** to use the
 configured provider. If that run fails, **Use mock fallback** becomes available.
 The fallback requires a separate click and labels its results as simulated.
-Download the report and JSON audit trail before leaving the browser session.
+The session preserves a sanitized audit ZIP bundle and offers it as **Download audit bundle
+(ZIP)** alongside the report and JSON audit trail before you leave the browser session.
 
 For Streamlit Community Cloud, select this repository and `streamlit_app.py` as
 the entry point. Configure the same top-level `TRIBUNAL_*` settings described above

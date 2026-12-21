@@ -5,8 +5,10 @@ from tempfile import TemporaryDirectory
 
 import streamlit as st
 
+from tribunal import llm
+from tribunal.audit import build_audit_bundle
 from tribunal.facts import CASE_ID, QUESTION
-from tribunal.llm import LLMError, make_client
+from tribunal.llm import LLMError
 from tribunal.pipeline import PipelineError, run_case
 from tribunal.report import render_case_report
 
@@ -15,14 +17,19 @@ def execute(provider):
     state = st.session_state
     state.pop("result", None)
     state.pop("failed_records", None)
+    state.pop("audit_bundle", None)
     state.pop("error", None)
     with TemporaryDirectory() as directory:
         root = Path(directory)
         try:
-            client = make_client(provider)
+            client = llm.make_client(provider)
             state.result = run_case(client, client, root, seed=0)
             state.result_mode = provider
             state.live_failed = False
+            try:
+                state.audit_bundle = build_audit_bundle(root)
+            except Exception:
+                state.audit_bundle = None
         except (LLMError, PipelineError) as exc:
             state.live_failed = provider == "openai" or state.get("live_failed", False)
             if isinstance(exc, PipelineError):
@@ -33,6 +40,11 @@ def execute(provider):
                        for p in sorted(root.rglob("*.json"))}
             if records:
                 state.failed_records = json.dumps(records, indent=2)
+            if (root / "manifest.json").exists():
+                try:
+                    state.audit_bundle = build_audit_bundle(root)
+                except Exception:
+                    state.audit_bundle = None
 
 
 st.set_page_config(page_title="Tribunal · Jon Snow")
@@ -64,4 +76,7 @@ if "result" in st.session_state:
     st.download_button("Download report", report, f"{CASE_ID}-{mode}.md", "text/markdown")
     st.download_button("Download audit trail", json.dumps(result, ensure_ascii=False, indent=2),
                        f"{CASE_ID}-{mode}.json", "application/json")
+    if st.session_state.get("audit_bundle"):
+        st.download_button("Download audit bundle (ZIP)", st.session_state.audit_bundle,
+                           f"{CASE_ID}-{mode}-audit.zip", "application/zip")
     st.markdown(report)

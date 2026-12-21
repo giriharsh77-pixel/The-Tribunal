@@ -29,6 +29,9 @@ from .facts import FACTS
 _ACTIVE_ROUTE: contextvars.ContextVar[Optional[Tuple[str, str]]] = contextvars.ContextVar(
     "tribunal_active_route", default=None
 )
+_ACTIVE_OBSERVER: contextvars.ContextVar[object] = contextvars.ContextVar(
+    "tribunal_call_observer", default=None
+)
 
 
 @contextmanager
@@ -40,10 +43,31 @@ def _routed(route: Optional[Tuple[str, str]]):
         _ACTIVE_ROUTE.reset(token)
 
 
+@contextmanager
+def _observed(observer):
+    token = _ACTIVE_OBSERVER.set(observer)
+    try:
+        yield
+    finally:
+        _ACTIVE_OBSERVER.reset(token)
+
+
+def _notify_request(payload: dict) -> None:
+    observer = _ACTIVE_OBSERVER.get()
+    if observer is not None and hasattr(observer, "on_request"):
+        observer.on_request(payload)
+
+
+def _notify_response(content: str, data: dict) -> None:
+    observer = _ACTIVE_OBSERVER.get()
+    if observer is not None and hasattr(observer, "on_response"):
+        observer.on_response(content, _normalize_usage(data.get("usage")))
+
+
 def invoke_client(client, route: Optional[Tuple[str, str]], system: str, user: str,
-                  temperature: Optional[float] = None) -> str:
+                  temperature: Optional[float] = None, observer=None) -> str:
     """Call a provider while keeping mock routing metadata out of model-visible text."""
-    with _routed(route):
+    with _routed(route), _observed(observer):
         return client.complete(system, user, temperature)
 
 
@@ -89,8 +113,55 @@ class LLMError(RuntimeError):
 
 
 _SECRET_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{4,}\b")
-_BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
-_CREDENTIAL_RE = re.compile(r"(?i)\b(authorization|api[_-]?key|token|secret)\s*[:=]\s*\S+")
+_BEARER_RE = re.compile(r"(?i)\bbearer\s+[^\s\"']+")
+_CREDENTIAL_RE = re.compile(
+    r"(?i)\b(authorization|api[_-]?key|access[_-]?token|token|secret|password)\s*[:=]\s*[^\s\"']+"
+)
+_HIDDEN_REASONING_KEYS = {
+    "reasoning_content", "reasoning", "chain_of_thought", "hidden_reasoning",
+    "internal_reasoning", "internal_monologue", "thinking", "thoughts",
+}
+
+
+def sanitize_visible_text(text: str, limit: Optional[int] = None) -> str:
+    """Redact credential-like fragments without changing normal prompt formatting."""
+    value = str(text)
+    value = _SECRET_KEY_RE.sub("[redacted-key]", value)
+    value = _BEARER_RE.sub("Bearer [redacted]", value)
+    value = _CREDENTIAL_RE.sub(lambda m: f"{m.group(1)}=[redacted]", value)
+    if limit is not None and len(value) > limit:
+        return value[:limit]
+    return value
+
+
+def sanitize_value(value):
+    """Recursively sanitize values before persistence and drop hidden reasoning keys."""
+    if isinstance(value, str):
+        return sanitize_visible_text(value)
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if str(key).strip().lower() in _HIDDEN_REASONING_KEYS:
+                continue
+            out[sanitize_visible_text(str(key))] = sanitize_value(item)
+        return out
+    if isinstance(value, (list, tuple)):
+        return [sanitize_value(item) for item in value]
+    return value
+
+
+def _normalize_usage(usage) -> Optional[dict]:
+    """Return only provider-reported public token counts; never infer missing totals."""
+    if not isinstance(usage, dict):
+        return None
+    def _int(value):
+        return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+    inp = _int(usage.get("prompt_tokens", usage.get("input_tokens")))
+    out = _int(usage.get("completion_tokens", usage.get("output_tokens")))
+    total = _int(usage.get("total_tokens"))
+    if inp is None and out is None and total is None:
+        return None
+    return {"input_tokens": inp, "output_tokens": out, "total_tokens": total}
 
 
 def sanitize_error_text(text: str, limit: int = 400) -> str:
@@ -165,6 +236,7 @@ class LLMConfig:
 
 class OpenAICompatClient:
     execution_mode = "live"
+    provider = "openai_compatible"
 
     def __init__(self, cfg: LLMConfig):
         if not cfg.base_url or not cfg.model:
@@ -218,6 +290,7 @@ class OpenAICompatClient:
         if self.cfg.api_key:
             headers["Authorization"] = f"Bearer {self.cfg.api_key}"
         body = json.dumps(payload).encode("utf-8")
+        _notify_request(payload)
 
         last_err = None
         for attempt in range(self.cfg.max_http_retries):
@@ -275,6 +348,7 @@ class OpenAICompatClient:
                             + json.dumps(details, ensure_ascii=False),
                             category="empty_completion", retryable=False,
                         )
+                _notify_response(content, data)
                 return content
             except urllib.error.HTTPError as e:
                 # Never persist or include raw provider response bodies: they may echo
@@ -323,6 +397,7 @@ class MockClient:
 
     model = "mock"
     execution_mode = "mock"
+    provider = "mock"
 
     def complete(self, system: str, user: str, temperature: Optional[float] = None) -> str:
         route = _ACTIVE_ROUTE.get() or _infer_mock_route(system, user)

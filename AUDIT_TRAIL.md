@@ -189,3 +189,58 @@ d6ecbd846e525d70925f4ac9652d1f1867ca5194169308a3341a3762ef749908  tribunal/valid
 a4de1547c88665e205ffcb46093818aadae9a06b5f2f15bbac81f69478d34f02  tribunal/evals.py
 394ee0079f061f4c8e0085b48af917f2e583539c3aeefdf96fc23fc66d9ae7e1  tribunal/report.py
 ```
+
+## Build Turn 03 — runtime auditability
+
+2026-12-22 · OpenCode implemented Turn 03 runtime auditability against TRB-13–TRB-17, TRB-22 and
+TRB-23. Full commands, observed outputs and limitations are in [Turn 03 verification](docs/verification/turn-03.md);
+artifact schemas and execution flow are in [runtime audit reference](docs/runtime-audit.md);
+decisions and remaining work are in [development log](docs/development/turn-03.md) and
+[requirements traceability](docs/requirements-traceability.md). Changes are uncommitted against
+base commit `afb91b3`; no commits or pushes were made.
+
+- **Work products.** Added execution-scoped `TrialAudit` with unique trial/call IDs, incremental
+  sanitized context capture at the invocation boundary, append-only call lifecycle/retry/review
+  log, live request-hash verification and provider-reported usage capture ([audit.py](tribunal/audit.py),
+  [llm.py](tribunal/llm.py), [pipeline.py](tribunal/pipeline.py)); deterministic context-isolation
+  checks ISO-01–ISO-09, F1–F8 evidence trace with reverse claim lookup and label analysis, runtime
+  metrics and optional explicit-price cost ([audit_analysis.py](tribunal/audit_analysis.py));
+  manifest checksums/integrity verification and symlink-safe ZIP export for completed/failed runs
+  ([audit_bundle.py](tribunal/audit_bundle.py)); human calibration templates with blank human
+  fields and unavailable-until-labeled agreement metrics ([calibration.py](tribunal/calibration.py));
+  Streamlit session-state audit bundle preservation ([streamlit_app.py](streamlit_app.py));
+  optional runtime progress events; and documentation updates.
+- **Failing-first and final regression evidence.** Added `tests/test_turn03_runtime_audit.py`
+  (15 functions) and `tests/test_turn03_isolation_evidence.py` (6 functions). Red baseline:
+  isolation module failed collection with `ModuleNotFoundError: No module named 'tribunal.audit'`;
+  runtime module `14 failed, 1 passed in 1.48s` (`/tmp/turn03_red.log` and
+  `/tmp/turn03_red_runtime.log`). Final offline suite: `65 passed in 12.03s` with
+  `PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider`. Three fixture/order
+  mistakes in the new tests were corrected during implementation without weakening requirements,
+  as documented in verification.
+- **Smoke and integrity.** Offline mock CLI run/stability/order/ablation/persona/facts sequence
+  and `OUT=<tmp> N_RUNS=2 REPS=2 ABL=2 EXTRA="--provider mock" ./scripts/run_all.sh` both exited
+  0 in temporary directories; completed runs wrote the complete audit bundle and failed-run tests
+  verified partial artifacts without `results.json`/`report.md`. All 137 historical `runs/` files
+  matched their pre-edit SHA-256 snapshots (`sha256sum -c` exit 0). Streamlit AppTest passed with
+  the audit bundle persisted in session state.
+- **Verification boundary and incident.** Offline deterministic checks cannot establish semantic
+  support, internal model independence, review accuracy or live provider behavior; no human
+  calibration labels exist. One batch smoke command accidentally omitted
+  `EXTRA="--provider mock"`, invoked the locally configured provider, and produced temporary
+  outputs outside the project; it was terminated, its temporary directory was deleted and its
+  outputs were not used as evidence. No credentials were printed or persisted in project
+  artifacts. All reported smoke evidence comes from the subsequent explicitly mock-only run.
+- **Content hashes (source/tests).**
+
+```text
+941fdfc19a1bf9ccc19594a1b9e2ffdf813b71545587475997e6d9941d456e41  streamlit_app.py
+6165dc02e9ef39d2ff6644720812e5f9932f36fe7971bc76b5ff741a67ac2e7a  tribunal/audit.py
+18766f8d0cafaa5e8e125cc6886e3f0ba0878590bc5c9c4b01557670b38ce7a7  tribunal/audit_analysis.py
+29eea75edbf5cc5862fb7b967fb3ec830b5f689a8a0fd0525f79032aee2afa6b  tribunal/audit_bundle.py
+0f68c80c582ab7cce230f3f4832cec05d793de9c6331ab9b3515065ec9e6002a  tribunal/calibration.py
+a07d822a797ff0ed5a299640a3af6d880923d0aef9095a3ec4d8b50d556f74ae  tribunal/llm.py
+f2bdf7cdc8c28df752725abfd91df6c16324edf19c479c4456302bf404ea73d2  tribunal/pipeline.py
+4b60b0e3b35f362fd243a3d0b679744fd05e09335017223f288c6bcb1d98fb34  tests/test_turn03_runtime_audit.py
+3b3a7406f572f851d593f25dfaec711c0dd1d377886218f40838a88e33835a72  tests/test_turn03_isolation_evidence.py
+```
