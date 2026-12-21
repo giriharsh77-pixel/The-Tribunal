@@ -1,23 +1,63 @@
-"""Output validators. Each returns (errors, warnings). Errors trigger a retry; warnings are logged."""
+"""Output validators.
+
+Each returns (errors, warnings). Errors trigger a retry; warnings are logged and
+forwarded to the semantic asset-pack reviewer. Deterministic checks catch structural
+defects and flag possible evidence-boundary problems; they do not establish semantic
+truth or adjudicate whether a cited fact truly supports a claim.
+"""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+import re
+from typing import Any, Dict, Iterator, List, Tuple
 
 from .facts import FACTS
 
 VERDICTS = ("JUSTIFIED", "NOT JUSTIFIED")
 CLOSING_MAX_WORDS = 120
 
-# Sources the pack forbids as evidence. A hit is a warning for a human to review, not proof.
+# Sources the pack forbids as evidence. A hit is a warning for human/reviewer
+# consideration, not proof. Prohibited sources stay disabled unless the exercise
+# leader explicitly authorizes them.
 OUT_OF_BOUNDS_MARKERS = [
-    "a song of ice and fire", "in the books", "in the novel", "in the novels",
-    "george r. r. martin", "george r.r. martin", "interview", "fan theory", "fan theories",
-    "criminal law", "statute", "legally speaking",
+    "a song of ice and fire", "in the books", "the books say", "in the novel",
+    "in the novels", "the novel", "george r. r. martin", "george r.r. martin",
+    "interview", "fan theory", "fan theories", "criminal law", "criminal code",
+    "statute", "legally speaking",
 ]
+
+HINDSIGHT_MARKERS = [
+    "after the killing", "after her death", "after she died", "after she was killed",
+    "afterwards", "in hindsight", "with hindsight", "later proved", "later turned out",
+    "what happened next", "subsequently",
+]
+
+PREDICTION_PATTERN = re.compile(
+    r"\b(would have|could have|might have|would likely|could likely|might likely|"
+    r"would probably|could probably)\b"
+)
+LABEL_MARKERS = (
+    "guess", "assum", "what if", "predict", "likely", "probably", "maybe", "perhaps",
+    "uncertain", "possib", "hypothetical", "counterfactual", "estimate", "speculat",
+)
+ABBREVIATIONS = {
+    "dr", "mr", "mrs", "ms", "st", "vs", "etc", "e.g", "i.e", "u.s", "no", "jr",
+    "sr", "prof", "gov", "sen", "rep", "cf",
+}
 
 
 def _is_str(x: Any) -> bool:
     return isinstance(x, str) and x.strip() != ""
+
+
+def _iter_strings(obj: Any) -> Iterator[str]:
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for value in obj.values():
+            yield from _iter_strings(value)
+    elif isinstance(obj, (list, tuple)):
+        for value in obj:
+            yield from _iter_strings(value)
 
 
 def _check_fact_list(facts: Any, where: str, errors: List[str]) -> None:
@@ -25,26 +65,76 @@ def _check_fact_list(facts: Any, where: str, errors: List[str]) -> None:
         errors.append(f"{where}: 'facts' must be a non-empty list of fact ids (F1..F8).")
         return
     for f in facts:
-        if f not in FACTS:
-            errors.append(f"{where}: unknown fact id {f!r}. Valid ids: {', '.join(FACTS)}.")
+        if not isinstance(f, str) or f not in FACTS:
+            errors.append(
+                f"{where}: unknown or malformed fact id {f!r}. "
+                f"Valid ids: {', '.join(FACTS)}."
+            )
 
 
 def _scan_markers(obj: Any) -> List[str]:
-    text = repr(obj).lower()
-    return [f"possible out-of-bounds source mentioned: {m!r}" for m in OUT_OF_BOUNDS_MARKERS if m in text]
+    strings = list(_iter_strings(obj))
+    text = " ".join(strings).lower()
+    warnings: List[str] = []
+    for marker in OUT_OF_BOUNDS_MARKERS:
+        if marker in text:
+            warnings.append(
+                f"possible out-of-bounds source mentioned: {marker!r} "
+                "(deterministic scan; verify semantically; prohibited unless the exercise "
+                "leader explicitly authorized it)"
+            )
+    for marker in HINDSIGHT_MARKERS:
+        if marker in text:
+            warnings.append(
+                f"possible hindsight or subsequent-event reference: {marker!r} "
+                "(decision-time evidence restriction; verify semantically)"
+            )
+    for value in strings:
+        for segment in re.split(r"(?<=[.!?])\s+|\n+", value):
+            low = segment.lower()
+            if PREDICTION_PATTERN.search(low) and not any(lbl in low for lbl in LABEL_MARKERS):
+                snippet = " ".join(segment.split())[:140]
+                warnings.append(
+                    f"possible unlabeled prediction or counterfactual: {snippet!r} "
+                    "(label predictions, assumptions and what-if alternatives explicitly)"
+                )
+    return warnings
+
+
+_scan_warnings = _scan_markers
+
+
+def _sentence_terminator_count(text: str) -> int:
+    normalized = re.sub(r"\s+", " ", text.strip())
+    count = 0
+    for match in re.finditer(r"[.!?]+(?=\s|$)", normalized):
+        end = match.end()
+        prefix = normalized[:end]
+        word = re.search(r"([A-Za-z][A-Za-z.]*)\.$", prefix)
+        if word:
+            token = word.group(1)
+            if token.lower() in ABBREVIATIONS:
+                continue
+            if len(token) == 1 and token.isalpha() and token.isupper():
+                continue
+        count += 1
+    return count
 
 
 def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+    if not isinstance(o, dict):
+        return ["output must be a JSON object."], []
     errors: List[str] = []
     for k in ("position", "argument", "strongest_against", "doubt", "closing"):
         if k not in o:
             errors.append(f"missing field '{k}'.")
+    warnings = _scan_markers(o)
     if errors:
-        return errors, []
+        return errors, warnings
 
     if not _is_str(o["position"]):
         errors.append("position must be a non-empty string.")
-    elif o["position"].count(". ") + o["position"].count("? ") + o["position"].count("! ") > 0:
+    elif _sentence_terminator_count(o["position"]) > 1:
         errors.append("position must be ONE sentence.")
 
     arg = o["argument"]
@@ -68,18 +158,21 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
         n = len(o["closing"].split())
         if n > CLOSING_MAX_WORDS:
             errors.append(f"closing is {n} words; the limit is {CLOSING_MAX_WORDS}.")
-    return errors, _scan_markers(o)
+    return errors, warnings
 
 
 def validate_judge(o: Dict[str, Any], key: str = "") -> Tuple[List[str], List[str]]:
+    if not isinstance(o, dict):
+        return ["output must be a JSON object."], []
     errors: List[str] = []
     for k in ("verdict", "main_principle", "reasons", "strongest_objection", "doubt"):
         if k not in o:
             errors.append(f"missing field '{k}'.")
+    warnings = _scan_markers(o)
     if errors:
-        return errors, []
+        return errors, warnings
 
-    if o["verdict"] not in VERDICTS:
+    if not isinstance(o["verdict"], str) or o["verdict"] not in VERDICTS:
         errors.append(f"verdict must be exactly 'JUSTIFIED' or 'NOT JUSTIFIED', got {o['verdict']!r}.")
     if not _is_str(o["main_principle"]):
         errors.append("main_principle must be a non-empty string.")
@@ -100,6 +193,6 @@ def validate_judge(o: Dict[str, Any], key: str = "") -> Tuple[List[str], List[st
     if not _is_str(o["doubt"]):
         errors.append("doubt must be a non-empty string.")
 
-    if key == "arendt" and "banality of evil" in repr(o).lower():
+    if key == "arendt" and "banality of evil" in " ".join(_iter_strings(o)).lower():
         errors.append("Judge C must not use the phrase 'banality of evil' as a label or slogan.")
-    return errors, _scan_markers(o)
+    return errors, warnings

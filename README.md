@@ -57,7 +57,7 @@ OUT=runs/exp1 N_RUNS=5 REPS=10 GRADER_MODEL=<stronger-model-id> ./scripts/run_al
 | 1 | `python -m tribunal run --repeat 5 --shuffle --out runs/exp1` | The basic case, 5 independent runs | 70 |
 | 2 | `python -m tribunal stability --run <run1> -n 10` | Judge disagreement and consistency | 30 |
 | 3 | `python -m tribunal order --run <run1> -n 10` | Advocate order effect | 30 |
-| 4 | `python -m tribunal ablation --run <run1> -n 5` | With vs without the question block; vs no persona | 45 |
+| 4 | `python -m tribunal ablation --run <run1> -n 5` | Judge prompt ablation: full / no_questions / name_only / anonymous bare | 60 |
 | 5 | `python -m tribunal persona --runs runs/exp1/2* --out runs/exp1/evals` | Persona fidelity | 35 |
 | 6 | `python -m tribunal facts --runs runs/exp1/2* --out runs/exp1/evals` | Fact discipline | 35 |
 
@@ -90,32 +90,42 @@ A first-pass success uses 14 calls per case (seven drafts and seven reviews). Re
 4. **Fact discipline.** `facts` has a grader list every factual or predictive claim and label it:
    record, series-supported, labeled guess, unlabeled guess, invented, out-of-bounds, hindsight.
    A keyword scan for novels/interviews/fan theories/criminal law runs automatically as well.
-5. **Ablation.** `ablation` compares three judge prompts: full, no question block, and a bare
-   generic judge with no persona (the base model's own leaning, which is the control for
-   "do the judges only agree because of model bias").
+5. **Ablation.** `ablation` compares four judge prompts: `full` (profile + books + question
+   block), `no_questions` (question block removed), `name_only` (judge name/title only) and
+   `bare` (anonymous generic judge whose model-visible prompt is identical across all three
+   judge slots). Model-visible prompts contain no routing metadata; mock routing is out of band.
+   `INVALID` outputs are excluded from valid counts, rates, agreement and majority; a majority
+   needs at least 2 valid observations per judge, and ties/unavailable states are explicit.
 
 ## 5. Honest limits
 
 - Graded experiments (3, 4) depend on the grader model. Use a strong, different model and hand-label
-  about 20 graded items to report grader agreement.
-- With few repeats, rates are rough. Report counts (e.g. 7/10), not only percentages.
+  about 20 graded items to report grader agreement. New evaluation artifacts warn when the
+  grader model matches the generator model and recommend human checking; no human calibration
+  data exists yet.
+- With few repeats, rates are rough. Report counts (e.g. 7/10), not only percentages. Rates
+  require at least 2 valid observations and invalid outputs are excluded, not counted as verdicts.
 - Mock runs only prove the plumbing works, never report mock numbers.
+- Historical runs/evals predate schema-v2 provenance and may contain old prompt markers; new
+  reports label legacy artifacts as legacy/unreviewed without reinterpreting their values.
 
 ## Files
 
 ```
-tribunal/facts.py        charge sheet, facts F1..F8, evidence rules
-tribunal/profiles.py     4 advocate + 3 judge profiles (copied from the pack)
-tribunal/prompts.py      prompt builders (judge variants: full / no_questions / bare)
-tribunal/llm.py          OpenAI-compatible client, mock client, JSON extraction
-tribunal/validate.py     output validators
-tribunal/pipeline.py     orchestration, retries, logging
-tribunal/experiments.py  stability, order effect, ablation
-tribunal/evals.py        persona fidelity and fact discipline (LLM-graded)
-tribunal/report.py       markdown reports
-tribunal/cli.py          command line
-scripts/run_all.sh       runs everything
-tests/test_pipeline.py   pytest suite (mock model)
+tribunal/facts.py         charge sheet, facts F1..F8, evidence rules
+tribunal/profiles.py      4 advocate + 3 judge profiles (copied from the pack)
+tribunal/prompts.py       prompt builders (judge variants: full / no_questions / name_only / bare)
+tribunal/llm.py           OpenAI-compatible client, mock client, sanitized errors, JSON extraction
+tribunal/validate.py      structural and evidence validators/warnings
+tribunal/pipeline.py      orchestration, retries, review gates, partial failure persistence
+tribunal/experiments.py   stability, order effect, ablation (valid-only metrics)
+tribunal/evals.py         persona fidelity and fact discipline (LLM-graded + provenance)
+tribunal/provenance.py    schema-v2 provenance, prompt hashes, safe config snapshots
+tribunal/report.py        markdown reports (case, experiments, legacy labels)
+tribunal/cli.py           command line
+scripts/run_all.sh        runs everything
+tests/test_pipeline.py    baseline pytest suite (mock model)
+tests/test_turn02_regressions.py  Turn 02 correctness regressions
 ```
 
 ## Streamlit interface

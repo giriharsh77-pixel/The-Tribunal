@@ -97,7 +97,7 @@ def test_ablation_runs(tmp_path):
     from tribunal.experiments import ablation
     run_case(MockClient(), MockClient(), tmp_path)
     a = ablation(MockClient(), tmp_path, n=2)
-    assert set(a["variants"]) == {"full", "no_questions", "bare"}
+    assert set(a["variants"]) == {"full", "no_questions", "name_only", "bare"}
     assert "all_agree_rate" in a["variants"]["full"]["agreement"]
 
 
@@ -133,7 +133,7 @@ def test_pack_review_rejects_unlabeled_prediction_then_accepts_revision():
 
     class ReviewedClient(MockClient):
         def complete(self, system, user, temperature=None):
-            if "[ROLE:grader:pack]" in system:
+            if "Review a single draft" in system:
                 draft = json.loads(user)["draft"]
                 findings = [finding] if draft["argument"][0]["point"] == prediction else []
                 return json.dumps({"evidence": findings, "role": [], "required_output": []})
@@ -158,7 +158,7 @@ def test_pack_review_rejects_unlabeled_prediction_then_accepts_revision():
 def test_failed_judge_review_preserves_attempts_and_withholds_report(tmp_path, review):
     class RejectedJudge(MockClient):
         def complete(self, system, user, temperature=None):
-            if "[ROLE:grader:pack]" in system:
+            if "Review a single draft" in system:
                 return json.dumps(review)
             return super().complete(system, user, temperature)
 

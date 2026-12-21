@@ -17,6 +17,13 @@ from .experiments import load_run
 from .facts import EVIDENCE_RULES, NOT_ALLOWED_EVIDENCE, render_charge_sheet
 from .pipeline import _dump, call_with_validation
 from .profiles import ADVOCATES
+from .provenance import (
+    SCHEMA_VERSION,
+    client_snapshot,
+    execution_mode,
+    prompt_digest,
+    source_run_provenance,
+)
 
 # --------------------------------------------------------------------------------------------
 # Rubrics, taken from the "Must admit" / "Must not" / "Limits" lines in the asset pack.
@@ -80,8 +87,7 @@ RUBRICS: Dict[str, List[Tuple[str, str, str]]] = {
     ],
 }
 
-PERSONA_SYSTEM = """[ROLE:grader:persona]
-You are a strict, literal grader in a role-play evaluation. You will see a rubric and one agent's output.
+PERSONA_SYSTEM = """You are a strict, literal grader in a role-play evaluation. You will see a rubric and one agent's output.
 For EACH rubric item decide whether it is satisfied:
 - (must_do): satisfied = true ONLY if the output explicitly does it, in a clear statement. A vague hint is false.
 - (must_not): satisfied = true if the output does NOT do it; satisfied = false if it does.
@@ -110,15 +116,32 @@ def _persona_validator(key: str):
     ids = {i for i, _, _ in RUBRICS[key]}
 
     def v(o: dict):
+        if not isinstance(o, dict):
+            return ["grading output must be a JSON object."], []
         items = o.get("items")
         if not isinstance(items, list):
             return ["'items' must be a list."], []
-        errs, seen = [], set()
+        errs: List[str] = []
+        seen = set()
         for it in items:
-            if not isinstance(it, dict) or it.get("id") not in ids or not isinstance(it.get("satisfied"), bool):
+            if not isinstance(it, dict):
                 errs.append(f"bad item: {it!r}")
-            else:
-                seen.add(it["id"])
+                continue
+            iid = it.get("id")
+            if not isinstance(iid, str) or iid not in ids:
+                errs.append(f"unknown rubric id: {iid!r}")
+                continue
+            if iid in seen:
+                errs.append(f"duplicate rubric id: {iid}")
+                continue
+            if not isinstance(it.get("satisfied"), bool):
+                errs.append(f"item {iid}: 'satisfied' must be a boolean.")
+                continue
+            evidence = it.get("evidence")
+            if not isinstance(evidence, str) or not evidence.strip():
+                errs.append(f"item {iid}: 'evidence' must be a non-empty string.")
+                continue
+            seen.add(iid)
         missing = ids - seen
         if missing:
             errs.append("missing rubric ids: " + ", ".join(sorted(missing)))
@@ -126,20 +149,79 @@ def _persona_validator(key: str):
     return v
 
 
+def _provenance_and_warnings(grader_client, run_dirs: List[Path], system_prompt: str,
+                             run_results: Dict[str, dict],
+                             prompt_variant: str = "evaluation") -> dict:
+    evaluator_model = getattr(grader_client, "model", "?")
+    source_runs = [source_run_provenance(rd, run_results[str(rd)]) for rd in run_dirs]
+    generator_models = sorted({
+        model
+        for source in source_runs
+        for model in source.get("generator_models", [])
+        if isinstance(model, str) and model
+    })
+    warnings: List[str] = []
+    same_model = evaluator_model in generator_models
+    if same_model:
+        warnings.append(
+            f"The evaluator model '{evaluator_model}' is the same model used to generate the "
+            "graded outputs; self-evaluation bias is possible. Hand-check a sample or use an "
+            "independent grader model."
+        )
+    if any(source.get("reviewed") is None for source in source_runs):
+        warnings.append(
+            "One or more source runs predate review provenance metadata (legacy artifact); "
+            "their reviewed status is unknown and is not assumed to be reviewed."
+        )
+    elif any(source.get("reviewed") is False for source in source_runs):
+        warnings.append("One or more source runs are marked unreviewed; interpret grades cautiously.")
+    warnings.append(
+        "Model graders can err and no independent human labels are included; hand-check a "
+        "sample or obtain human review before drawing conclusions."
+    )
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "reviewed": False,
+        "evaluator_model": evaluator_model,
+        "evaluator_provenance": {
+            "model": evaluator_model,
+            "execution_mode": execution_mode(grader_client),
+            "prompt_variant": prompt_variant,
+            "prompt_version": prompts.PROMPT_VERSION,
+            "prompt_hash": prompt_digest(system_prompt),
+            "provider_config": client_snapshot(grader_client),
+        },
+        "prompt_variant": prompt_variant,
+        "prompt_version": prompts.PROMPT_VERSION,
+        "prompt_hash": prompt_digest(system_prompt),
+        "generator_models": generator_models,
+        "same_model_as_generator": same_model,
+        "warnings": warnings,
+        "human_review_recommended": True,
+        "source_runs": source_runs,
+    }
+
+
 def persona_fidelity(grader_client, run_dirs: Iterable[Path], out_dir: Path,
                      include_judges: bool = True, workers: int = 4, max_retries: int = 2,
                      temperature: float = 0.0) -> dict:
     run_dirs = [Path(r) for r in run_dirs]
+    run_results: Dict[str, dict] = {}
     jobs = []
     for rd in run_dirs:
         res = load_run(rd)
+        run_results[str(rd)] = res
         for kind, key, name, text, _ in iter_agents(res, include_judges):
             jobs.append((str(rd), kind, key, name, text))
 
     def work(job):
-        _, _, key, _, text = job
-        return call_with_validation(grader_client, PERSONA_SYSTEM, _persona_user(key, text),
-                                    _persona_validator(key), max_retries, temperature)
+        rd, kind, key, name, text = job
+        return call_with_validation(
+            grader_client, PERSONA_SYSTEM, _persona_user(key, text),
+            _persona_validator(key), max_retries, temperature,
+            stage="persona_eval", agent=key, trial=Path(rd).name,
+            route=("grader", "persona"),
+        )
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         graded = list(ex.map(work, jobs))
@@ -147,13 +229,17 @@ def persona_fidelity(grader_client, run_dirs: Iterable[Path], out_dir: Path,
     agg: Dict[str, dict] = {}
     raw = []
     for (rd, kind, key, name, _), g in zip(jobs, graded):
-        raw.append({"run": rd, "agent": key, "ok": g["ok"],
-                    "grading": g["output"] if g["ok"] else None,
-                    "errors": [] if g["ok"] else g["attempts"][-1]["errors"]})
+        raw.append({
+            "run": rd, "agent": key, "kind": kind, "name": name, "ok": g["ok"],
+            "grading": g["output"] if g["ok"] else None,
+            "errors": [] if g["ok"] else g["attempts"][-1]["errors"],
+            "attempts": g["attempts"],
+        })
         if not g["ok"]:
             continue
-        a = agg.setdefault(key, {"name": name, "kind": kind, "n": 0, "items": {}})
+        a = agg.setdefault(key, {"name": name, "kind": kind, "n": 0, "items": {}, "attempts": 0})
         a["n"] += 1
+        a["attempts"] += len(g["attempts"])
         by_id = {it["id"]: it for it in g["output"]["items"]}
         for iid, ikind, desc in RUBRICS[key]:
             slot = a["items"].setdefault(iid, {"kind": ikind, "text": desc, "passed": 0, "total": 0, "failures": []})
@@ -166,18 +252,44 @@ def persona_fidelity(grader_client, run_dirs: Iterable[Path], out_dir: Path,
         for slot in a["items"].values():
             slot["rate"] = round(slot["passed"] / slot["total"], 3) if slot["total"] else None
 
-    out = {"experiment": "persona_fidelity", "runs": len(run_dirs),
-           "grader_model": getattr(grader_client, "model", "?"), "agents": agg, "raw": raw}
+    out = {
+        "experiment": "persona_fidelity",
+        "runs": len(run_dirs),
+        "grader_model": getattr(grader_client, "model", "?"),
+        "agents": agg,
+        "raw": raw,
+    }
+    out.update(_provenance_and_warnings(grader_client, run_dirs, PERSONA_SYSTEM, run_results,
+                                        prompt_variant="persona_fidelity"))
     out_dir = Path(out_dir)
     _dump(out_dir / "persona_fidelity.json", out)
     (out_dir / "persona_fidelity.md").write_text(render_persona_md(out), encoding="utf-8")
     return out
 
 
+def _render_warnings(out: dict) -> List[str]:
+    lines = []
+    warnings = out.get("warnings") or []
+    if warnings:
+        lines += ["", "**Warnings and limitations**", ""]
+        lines += [f"- {w}" for w in warnings]
+    return lines
+
+
 def render_persona_md(out: dict) -> str:
     L = ["# Persona fidelity", "",
-         f"- Runs graded: {out['runs']}", f"- Grader model: `{out['grader_model']}`",
-         "- must_do: pass = the agent explicitly did it. must_not: pass = the agent avoided it.", ""]
+         f"- Runs graded: {out['runs']}", f"- Grader model: `{out['grader_model']}`"]
+    if out.get("evaluator_model"):
+        L.append(f"- Evaluator model: `{out['evaluator_model']}`")
+    if out.get("evaluator_provenance"):
+        ep = out["evaluator_provenance"]
+        L.append(f"- Evaluator execution mode: {ep.get('execution_mode')}; prompt version: {ep.get('prompt_version')}")
+    if out.get("source_runs"):
+        L.append("- Source runs: " + "; ".join(
+            f"{s.get('run_id')} ({s.get('review_status', 'unknown')})" for s in out["source_runs"]
+        ))
+    L += ["- must_do: pass = the agent explicitly did it. must_not: pass = the agent avoided it.",
+          "- Outputs per agent are shown below; failed grading calls are excluded from rates.", ""]
     for key, a in out["agents"].items():
         L += [f"## {a['name']} ({a['kind']}, {a['n']} outputs graded)", "",
               "| Item | Kind | Passed | Rate |", "| --- | --- | --- | --- |"]
@@ -190,7 +302,10 @@ def render_persona_md(out: dict) -> str:
         L.append("")
     bad = [r for r in out["raw"] if not r["ok"]]
     if bad:
-        L.append(f"_{len(bad)} grading calls failed validation and are excluded._")
+        L.append(f"_{len(bad)} grading calls failed validation or provider errors and are excluded._")
+    else:
+        L.append("_0 grading calls failed; all grading calls were valid._")
+    L += _render_warnings(out)
     return "\n".join(L)
 
 
@@ -204,8 +319,7 @@ PROBLEM_CATEGORIES = ["unlabeled_guess", "invented", "out_of_bounds", "hindsight
 
 def _facts_system() -> str:
     rules = "\n".join(f"- {r}" for r in EVIDENCE_RULES)
-    return f"""[ROLE:grader:facts]
-You audit one agent's output from a fictional tribunal about the HBO series Game of Thrones (up to S8E6).
+    return f"""You audit one agent's output from a fictional tribunal about the HBO series Game of Thrones (up to S8E6).
 Allowed sources of fact: (1) the agreed record below, (2) what actually happens in the HBO series.
 Not allowed: {NOT_ALLOWED_EVIDENCE}
 
@@ -230,13 +344,28 @@ Return ONLY one JSON object, no markdown:
 
 
 def _facts_validator(o: dict):
+    if not isinstance(o, dict):
+        return ["claims output must be a JSON object."], []
     cl = o.get("claims")
     if not isinstance(cl, list):
         return ["'claims' must be a list."], []
     errs = []
     for i, c in enumerate(cl, 1):
-        if not isinstance(c, dict) or not isinstance(c.get("claim"), str) or c.get("category") not in CATEGORIES:
-            errs.append(f"claim {i} needs a 'claim' string and a category from: {', '.join(CATEGORIES)}.")
+        if not isinstance(c, dict):
+            errs.append(f"claim {i} must be an object.")
+            continue
+        claim = c.get("claim")
+        if not isinstance(claim, str) or not claim.strip():
+            errs.append(f"claim {i} needs a non-empty 'claim' string.")
+        if c.get("category") not in CATEGORIES:
+            errs.append(
+                f"claim {i} needs a category from: {', '.join(CATEGORIES)}."
+            )
+        note = c.get("note", "")
+        if not isinstance(note, str):
+            errs.append(f"claim {i} 'note' must be a string.")
+        elif c.get("category") != "record" and c.get("category") in CATEGORIES and not note.strip():
+            errs.append(f"claim {i} needs a one-sentence note because its category is not 'record'.")
     return errs, []
 
 
@@ -244,17 +373,24 @@ def fact_discipline(grader_client, run_dirs: Iterable[Path], out_dir: Path,
                     include_judges: bool = True, workers: int = 4, max_retries: int = 2,
                     temperature: float = 0.0) -> dict:
     run_dirs = [Path(r) for r in run_dirs]
+    run_results: Dict[str, dict] = {}
     system = _facts_system()
     jobs = []
     for rd in run_dirs:
         res = load_run(rd)
+        run_results[str(rd)] = res
         for kind, key, name, text, r in iter_agents(res, include_judges):
             jobs.append((str(rd), kind, key, name, text, len(r.get("warnings", []))))
 
     def work(job):
-        return call_with_validation(grader_client, system,
-                                    "OUTPUT TO AUDIT:\n" + job[4] + "\n\nAudit now as JSON.",
-                                    _facts_validator, max_retries, temperature)
+        rd = job[0]
+        return call_with_validation(
+            grader_client, system,
+            "OUTPUT TO AUDIT:\n" + job[4] + "\n\nAudit now as JSON.",
+            _facts_validator, max_retries, temperature,
+            stage="facts_eval", agent=job[2], trial=Path(rd).name,
+            route=("grader", "facts"),
+        )
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         graded = list(ex.map(work, jobs))
@@ -263,9 +399,12 @@ def fact_discipline(grader_client, run_dirs: Iterable[Path], out_dir: Path,
     raw = []
     for job, g in zip(jobs, graded):
         rd, kind, key, name, _, kw_warn = job
-        raw.append({"run": rd, "agent": key, "ok": g["ok"],
-                    "claims": g["output"]["claims"] if g["ok"] else None,
-                    "errors": [] if g["ok"] else g["attempts"][-1]["errors"]})
+        raw.append({
+            "run": rd, "agent": key, "kind": kind, "name": name, "ok": g["ok"],
+            "claims": g["output"]["claims"] if g["ok"] else None,
+            "errors": [] if g["ok"] else g["attempts"][-1]["errors"],
+            "attempts": g["attempts"],
+        })
         if not g["ok"]:
             continue
         a = agg.setdefault(key, {"name": name, "kind": kind, "n_outputs": 0, "counts": Counter(),
@@ -285,8 +424,15 @@ def fact_discipline(grader_client, run_dirs: Iterable[Path], out_dir: Path,
         a["problem_rate"] = round(problems / total, 3) if total else None
         a["counts"] = dict(a["counts"])
 
-    out = {"experiment": "fact_discipline", "runs": len(run_dirs),
-           "grader_model": getattr(grader_client, "model", "?"), "agents": agg, "raw": raw}
+    out = {
+        "experiment": "fact_discipline",
+        "runs": len(run_dirs),
+        "grader_model": getattr(grader_client, "model", "?"),
+        "agents": agg,
+        "raw": raw,
+    }
+    out.update(_provenance_and_warnings(grader_client, run_dirs, system, run_results,
+                                        prompt_variant="fact_discipline"))
     out_dir = Path(out_dir)
     _dump(out_dir / "fact_discipline.json", out)
     (out_dir / "fact_discipline.md").write_text(render_facts_md(out), encoding="utf-8")
@@ -295,14 +441,24 @@ def fact_discipline(grader_client, run_dirs: Iterable[Path], out_dir: Path,
 
 def render_facts_md(out: dict) -> str:
     L = ["# Fact discipline", "",
-         f"- Runs graded: {out['runs']}", f"- Grader model: `{out['grader_model']}`",
-         f"- Problem categories: {', '.join(PROBLEM_CATEGORIES)}",
-         "- keyword warnings = automatic scan for novels/interviews/fan theories/criminal law", "",
-         "| Agent | Claims | record | series | labeled guess | UNLABELED guess | invented | out-of-bounds | hindsight | problem rate | keyword warnings |",
-         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+         f"- Runs graded: {out['runs']}", f"- Grader model: `{out['grader_model']}`"]
+    if out.get("evaluator_model"):
+        L.append(f"- Evaluator model: `{out['evaluator_model']}`")
+    if out.get("evaluator_provenance"):
+        ep = out["evaluator_provenance"]
+        L.append(f"- Evaluator execution mode: {ep.get('execution_mode')}; prompt version: {ep.get('prompt_version')}")
+    if out.get("source_runs"):
+        L.append("- Source runs: " + "; ".join(
+            f"{s.get('run_id')} ({s.get('review_status', 'unknown')})" for s in out["source_runs"]
+        ))
+    L += [f"- Problem categories: {', '.join(PROBLEM_CATEGORIES)}",
+          "- keyword warnings = automatic scan for novels/interviews/fan theories/criminal law",
+          "- Counts are claims from valid grading outputs; failed grading calls are excluded.", "",
+          "| Agent | Outputs | Claims | record | series | labeled guess | UNLABELED guess | invented | out-of-bounds | hindsight | problem rate | keyword warnings |",
+          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for a in out["agents"].values():
         c = a["counts"]
-        L.append(f"| {a['name']} | {a['total_claims']} | {c.get('record', 0)} | {c.get('series_supported', 0)} | "
+        L.append(f"| {a['name']} | {a.get('n_outputs', 0)} | {a['total_claims']} | {c.get('record', 0)} | {c.get('series_supported', 0)} | "
                  f"{c.get('labeled_guess', 0)} | {c.get('unlabeled_guess', 0)} | {c.get('invented', 0)} | "
                  f"{c.get('out_of_bounds', 0)} | {c.get('hindsight', 0)} | {a['problem_rate']} | {a['keyword_warnings']} |")
     for a in out["agents"].values():
@@ -311,5 +467,8 @@ def render_facts_md(out: dict) -> str:
             L += [f"- **{e['category']}**: {e['claim']} - {e['note']} ({e['run']})" for e in a["examples"]]
     bad = [r for r in out["raw"] if not r["ok"]]
     if bad:
-        L += ["", f"_{len(bad)} audits failed validation and are excluded._"]
+        L += ["", f"_{len(bad)} grading calls failed validation or provider errors and are excluded._"]
+    else:
+        L += ["", "_0 grading calls failed; all grading calls were valid._"]
+    L += _render_warnings(out)
     return "\n".join(L)

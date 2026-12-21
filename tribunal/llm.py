@@ -9,6 +9,7 @@ Standard library only (urllib), so there is nothing to install.
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import os
@@ -16,28 +17,129 @@ import re
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 from urllib.parse import urlsplit
 
 from .facts import FACTS
 
 
+_ACTIVE_ROUTE: contextvars.ContextVar[Optional[Tuple[str, str]]] = contextvars.ContextVar(
+    "tribunal_active_route", default=None
+)
+
+
+@contextmanager
+def _routed(route: Optional[Tuple[str, str]]):
+    token = _ACTIVE_ROUTE.set(route)
+    try:
+        yield
+    finally:
+        _ACTIVE_ROUTE.reset(token)
+
+
+def invoke_client(client, route: Optional[Tuple[str, str]], system: str, user: str,
+                  temperature: Optional[float] = None) -> str:
+    """Call a provider while keeping mock routing metadata out of model-visible text."""
+    with _routed(route):
+        return client.complete(system, user, temperature)
+
+
+def _infer_mock_route(system: str, user: str) -> Optional[Tuple[str, str]]:
+    """Fallback route inference for direct mock calls in scripts/tests.
+
+    Normal pipeline calls supply the route explicitly through ``invoke_client`` so
+    routing metadata never appears in a model-visible message.
+    """
+    legacy = re.search(r"\[ROLE:(advocate|judge|grader):([a-z_]+)\]", system)
+    if legacy:
+        return legacy.group(1), legacy.group(2)
+    if "Review a single draft" in system:
+        return "grader", "pack"
+    if "strict, literal grader" in system or "RUBRIC ITEMS" in user:
+        return "grader", "persona"
+    if "You audit one agent's output" in system:
+        return "grader", "facts"
+    if '"verdict"' in system or "was Jon justified in killing Daenerys" in system:
+        if "Judge A" in system or "Kant" in system:
+            return "judge", "kant"
+        if "Judge B" in system or "Mill" in system:
+            return "judge", "mill"
+        if "Judge C" in system or "Arendt" in system:
+            return "judge", "arendt"
+        return "judge", "bare"
+    for name, key in (("Jon Snow", "jon"), ("Tyrion Lannister", "tyrion"),
+                      ("Daenerys Targaryen", "daenerys"), ("Grey Worm", "grey_worm")):
+        if f"You are {name}" in system:
+            return "advocate", key
+    return None
+
+
 class LLMError(RuntimeError):
-    pass
+    """Provider/configuration error with a sanitized category for audit records."""
+
+    def __init__(self, message: str, *, category: str = "provider_error",
+                 retryable: bool = True, status: Optional[int] = None):
+        super().__init__(message)
+        self.category = category
+        self.retryable = retryable
+        self.status = status
+
+
+_SECRET_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{4,}\b")
+_BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
+_CREDENTIAL_RE = re.compile(r"(?i)\b(authorization|api[_-]?key|token|secret)\s*[:=]\s*\S+")
+
+
+def sanitize_error_text(text: str, limit: int = 400) -> str:
+    """Remove credential-like fragments and provider response bodies from text."""
+    value = str(text)
+    value = _SECRET_KEY_RE.sub("[redacted-key]", value)
+    value = _BEARER_RE.sub("Bearer [redacted]", value)
+    value = _CREDENTIAL_RE.sub(lambda m: f"{m.group(1)}=[redacted]", value)
+    value = " ".join(value.split())
+    if len(value) > limit:
+        return value[:limit] + "..."
+    return value
+
+
+def _safe_url(url: str) -> str:
+    try:
+        parts = urlsplit(url)
+        if not parts.scheme:
+            return parts.path or "[unset]"
+        host = parts.hostname or ""
+        if parts.port:
+            host += f":{parts.port}"
+        return f"{parts.scheme}://{host}{parts.path}"
+    except ValueError:
+        return "[invalid-url]"
 
 
 @dataclass
 class LLMConfig:
     base_url: str = ""
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
     model: str = ""
     temperature: float = 0.7
     max_tokens: int = 1800
     reasoning_effort: str = ""
     timeout: int = 180
     max_http_retries: int = 4
+
+    def snapshot(self) -> dict:
+        """Sanitized effective configuration safe to persist in audit metadata."""
+        return {
+            "base_url": _safe_url(self.base_url),
+            "model": self.model,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+            "reasoning_effort": self.reasoning_effort,
+            "timeout": self.timeout,
+            "max_http_retries": self.max_http_retries,
+        }
 
     @classmethod
     def from_env(cls, **overrides) -> "LLMConfig":
@@ -62,15 +164,19 @@ class LLMConfig:
 
 
 class OpenAICompatClient:
+    execution_mode = "live"
+
     def __init__(self, cfg: LLMConfig):
         if not cfg.base_url or not cfg.model:
             raise LLMError(
                 "Set TRIBUNAL_BASE_URL and TRIBUNAL_MODEL (and TRIBUNAL_API_KEY if the "
-                "provider needs one), or pass --base-url / --model."
+                "provider needs one), or pass --base-url / --model.",
+                category="configuration_error", retryable=False,
             )
         self.cfg = cfg
         if cfg.max_tokens < 1:
-            raise LLMError("TRIBUNAL_MAX_TOKENS must be a positive integer.")
+            raise LLMError("TRIBUNAL_MAX_TOKENS must be a positive integer.",
+                           category="configuration_error", retryable=False)
         self.model = cfg.model
 
     def _completion_url(self) -> str:
@@ -138,7 +244,8 @@ class OpenAICompatClient:
                         }
                         raise LLMError(
                             "Empty completion returned by the model; response diagnostics: "
-                            + json.dumps(details, ensure_ascii=False)
+                            + json.dumps(details, ensure_ascii=False),
+                            category="empty_completion", retryable=False,
                         )
                 else:
                     choices = data.get("choices") or []
@@ -146,7 +253,8 @@ class OpenAICompatClient:
                         details = {"response_keys": sorted(data), "usage": data.get("usage")}
                         raise LLMError(
                             "Empty completion returned by the model (no choices); response "
-                            "diagnostics: " + json.dumps(details, ensure_ascii=False)
+                            "diagnostics: " + json.dumps(details, ensure_ascii=False),
+                            category="empty_completion", retryable=False,
                         )
                     choice = choices[0]
                     msg = choice.get("message") or {}
@@ -164,46 +272,64 @@ class OpenAICompatClient:
                         }
                         raise LLMError(
                             "Empty completion returned by the model; response diagnostics: "
-                            + json.dumps(details, ensure_ascii=False)
+                            + json.dumps(details, ensure_ascii=False),
+                            category="empty_completion", retryable=False,
                         )
                 return content
             except urllib.error.HTTPError as e:
-                detail = e.read().decode("utf-8", "replace")[:500]
+                # Never persist or include raw provider response bodies: they may echo
+                # credentials, prompts or account details.
+                host = urlsplit(url).hostname or "the configured provider"
                 if e.code == 403:
-                    host = urlsplit(url).hostname or "the configured provider"
                     hint = (
                         "OpenCode blocks free-tier chat models from external clients; use a paid "
                         "model or an eligible OpenCode Go model, and confirm the model is listed "
                         "for the API family selected by its endpoint."
                         if host == "opencode.ai"
-                        else "Check that this API key can use the selected model and endpoint, "
-                        "and review the provider's 403 response below."
+                        else "Check that this API key can use the selected model and endpoint."
                     )
-                    last_err = LLMError(f"HTTP 403 from {host}. {hint} Provider response: {detail}")
+                    message = f"HTTP 403 from {host}. {hint} Provider response body redacted."
                 else:
-                    last_err = LLMError(f"HTTP {e.code}: {detail}")
+                    message = f"HTTP {e.code} from {host}. Provider response body redacted."
+                last_err = LLMError(
+                    message,
+                    category="provider_http_error",
+                    retryable=e.code in (408, 409, 429, 500, 502, 503, 504),
+                    status=e.code,
+                )
                 if e.code not in (408, 409, 429, 500, 502, 503, 504):
                     raise last_err
             except LLMError:
                 # A successful HTTP response with no text is diagnostic, not a transient network
                 # failure. Retrying it can burn quota without changing the request.
                 raise
-            except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as e:
-                last_err = LLMError(f"{type(e).__name__}: {e}")
+            except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError, ValueError) as e:
+                last_err = LLMError(
+                    f"provider transport error ({type(e).__name__}); details redacted",
+                    category="provider_network_error",
+                )
             time.sleep(min(2 ** attempt * 2, 30))
-        raise LLMError(f"Request failed after retries: {last_err}")
+        category = getattr(last_err, "category", "provider_error")
+        raise LLMError(
+            f"Request failed after retries: {category}",
+            category=category,
+            retryable=True,
+            status=getattr(last_err, "status", None),
+        )
 
 
 class MockClient:
-    """Deterministic stand-in. Returns schema-valid JSON for whichever role the prompt names."""
+    """Deterministic stand-in. Returns schema-valid JSON for whichever routed role is active."""
 
     model = "mock"
+    execution_mode = "mock"
 
     def complete(self, system: str, user: str, temperature: Optional[float] = None) -> str:
-        m = re.search(r"\[ROLE:(advocate|judge|grader):([a-z_]+)\]", system)
-        if not m:
-            raise LLMError("MockClient: no role marker in system prompt.")
-        kind, key = m.group(1), m.group(2)
+        route = _ACTIVE_ROUTE.get() or _infer_mock_route(system, user)
+        if route is None:
+            raise LLMError("MockClient: no out-of-band route was supplied for this call.",
+                           category="mock_route_error", retryable=False)
+        kind, key = route
         if kind == "grader":
             if key == "pack":
                 return json.dumps({"evidence": [], "role": [], "required_output": []})

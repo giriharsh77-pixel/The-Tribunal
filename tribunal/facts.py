@@ -56,7 +56,7 @@ EVIDENCE_RULES = [
 
 NOT_ALLOWED_EVIDENCE = (
     "Events that appear only in the novels, interviews with actors or writers, fan theories, "
-    "and modern criminal law."
+    "and modern criminal law. The exercise leader may allow any of these by saying so clearly."
 )
 
 

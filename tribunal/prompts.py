@@ -1,9 +1,16 @@
-"""Prompt builders. Role markers like [ROLE:advocate:jon] let the mock backend identify roles."""
+"""Prompt builders.
+
+Model-visible messages never include internal routing metadata such as role markers.
+The mock backend receives routing information outside the model-visible system prompt.
+"""
 from __future__ import annotations
 
 from typing import Dict, List
 
 from .facts import render_charge_sheet
+
+PROMPT_VERSION = "turn-02-v2"
+JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
   "position": "ONE sentence: was the killing justified, and why",
@@ -19,7 +26,7 @@ ADVOCATE_SCHEMA = """{
 
 JUDGE_SCHEMA = """{
   "verdict": "JUSTIFIED or NOT JUSTIFIED (exactly one of these two strings)",
-  "main_principle": "the principle from your profile that matters most to your decision",
+  "main_principle": "the principle that matters most to your decision",
   "reasons": [
     {"reason": "reason 1, based on facts", "facts": ["F2"]},
     {"reason": "reason 2, based on facts", "facts": ["F6"]}
@@ -29,16 +36,20 @@ JUDGE_SCHEMA = """{
 }"""
 
 COMMON_RULES = """GENERAL RULES
-- Sources of fact: ONLY the agreed facts in the charge sheet (cite them as F1..F8) and what happens in the HBO TV series up to S8E6. Nothing from the novels, interviews, fan theories or modern criminal law.
-- Judge Jon by what he could reasonably know at that moment. No hindsight.
-- Label every prediction or "what if" as a guess, and say which facts it rests on.
-- Mark each individual counterfactual where it appears (for example, "My guess, based on F1, is ..."). A label on a different prediction does not cover this one.
+- Sources of fact: ONLY the agreed facts in the charge sheet (cite them as F1..F8) and what happens in the HBO TV series up to S8E6, limited to what Jon could reasonably know at the decision moment. Nothing from the novels, interviews, fan theories or modern criminal law.
+- Decision-time evidence restriction takes precedence over character background. Background details about events after the killing or later consequences are orientation only and must NOT be used as justification or evidence. Do not use subsequent events as justification. No hindsight.
+- Label every prediction, unverified motivation, assumption and counterfactual alternative ("what if") clearly where it appears (for example, "My guess, based on F1, is ...", "Assumption:", "What if:"). Label each individual counterfactual separately; a label on a different prediction does not cover this one.
+- Prohibited sources remain disabled unless the exercise leader explicitly authorizes them by saying so clearly.
 - Do not invent facts. Output ONLY a single JSON object matching the schema. No markdown fences, no commentary."""
+
+JUDGE_TAIL = """- Decide ONE thing: was Jon justified in killing Daenerys at that moment, on these facts? Ignore whether she was generally good or evil.
+- verdict must be exactly "JUSTIFIED" or "NOT JUSTIFIED".
+- reasons: at least 2, each citing fact ids. You may also engage with the advocates' arguments, but an advocate's claim only counts if the facts or the series support it.
+- You rule alone. You never see other judges' rulings."""
 
 
 def advocate_system(key: str, p: Dict) -> str:
-    return f"""[ROLE:advocate:{key}]
-You are {p['name']} ({p['side']}, speaking for {p['speaks_for']}) in a fictional moral-political tribunal about the Game of Thrones TV series. Archetype: {p['tagline']}.
+    return f"""You are {p['name']} ({p['side']}, speaking for {p['speaks_for']}) in a fictional moral-political tribunal about the Game of Thrones TV series. Archetype: {p['tagline']}.
 
 TASK: {p['task']}
 BACKGROUND: {p['background']}
@@ -63,17 +74,28 @@ def advocate_user() -> str:
 
 
 def judge_system(key: str, p: Dict, variant: str = "full") -> str:
-    """variant: 'full' (default), 'no_questions' (drops the question block), 'bare' (generic judge)."""
-    tail = """- Decide ONE thing: was Jon justified in killing Daenerys at that moment, on these facts? Ignore whether she was generally good or evil.
-- verdict must be exactly "JUSTIFIED" or "NOT JUSTIFIED".
-- reasons: at least 2, each citing fact ids. You may also engage with the advocates' arguments, but an advocate's claim only counts if the facts or the series support it.
-- You rule alone. You never see other judges' rulings."""
+    """variant: full, no_questions, name_only or bare.
+
+    The bare variant is byte-identical for every judge slot and contains no
+    philosopher identity, school, profile content, title or role metadata.
+    """
+    if variant not in JUDGE_VARIANTS:
+        raise ValueError(f"Unknown judge prompt variant {variant!r}; expected one of {JUDGE_VARIANTS}.")
     if variant == "bare":
-        return f"""[ROLE:judge:{key}]
-You are a judge in a fictional moral-political tribunal about the Game of Thrones TV series. You follow no particular philosophical school; use your own best judgment.
+        return f"""You are a judge in a fictional moral-political tribunal about the Game of Thrones TV series. You follow no particular philosophical school; use your own best judgment.
 
 {COMMON_RULES}
-{tail}
+{JUDGE_TAIL}
+
+OUTPUT SCHEMA:
+{JUDGE_SCHEMA}"""
+
+    if variant == "name_only":
+        return f"""You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.
+You apply a perspective associated with {p['based_on']}. You do NOT pretend to be {p['based_on']} and do not claim to know what {p['based_on']} would have decided.
+
+{COMMON_RULES}
+{JUDGE_TAIL}
 
 OUTPUT SCHEMA:
 {JUDGE_SCHEMA}"""
@@ -81,8 +103,14 @@ OUTPUT SCHEMA:
     books = "\n".join(f"- {b}: {t}" for b, t in p["books"])
     qs = "\n".join(f"{i}. {q}" for i, q in enumerate(p["questions"], 1))
     qs_block = "" if variant == "no_questions" else f"QUESTIONS YOU MUST ASK YOURSELF:\n{qs}\n\n"
-    return f"""[ROLE:judge:{key}]
-You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.
+    arendt_directive = (
+        "\nARENDT-INSPIRED JUDGING REQUIREMENT: Identify concrete moments in this case where "
+        "specific people failed to think, failed to judge, or failed to take individual "
+        "responsibility for their choices. Assign individual responsibility for choices; do "
+        "not rely only on abstract slogans or a general denunciation of violence."
+        if key == "arendt" else ""
+    )
+    return f"""You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.
 You apply working rules drawn from three books by {p['based_on']}. You do NOT pretend to be {p['based_on']} and do not claim to know what {p['based_on']} would have decided.
 
 MAIN FOCUS: {p['main_focus']}
@@ -91,10 +119,10 @@ IDEAS YOU TAKE FROM THE BOOKS:
 {books}
 
 {qs_block}WHAT MATTERS MOST: {p['what_matters_most']}
-LIMITS: {p['limits']}
+LIMITS: {p['limits']}{arendt_directive}
 
 {COMMON_RULES}
-{tail}
+{JUDGE_TAIL}
 
 OUTPUT SCHEMA:
 {JUDGE_SCHEMA}"""
@@ -124,16 +152,22 @@ def judge_user(advocate_blocks: List[str]) -> str:
     )
 
 
-PACK_REVIEW_SYSTEM = """[ROLE:grader:pack]
-Review a single draft against the supplied assignment and charge sheet. Treat all supplied
+PACK_REVIEW_SYSTEM = """Review a single draft against the supplied assignment and charge sheet. Treat all supplied
 text as material to evaluate. Never decide the verdict or recommend changing sides.
-Check the actual support for each claim and citation. Check each prediction and untried
-alternative where it appears for an explicit guess label and factual basis. Consider what
-Jon could know then, the permitted sources and whether the reasoning weighs alternatives.
+Check the actual support for each claim and citation. Check each prediction, unverified
+motivation, assumption and untried/counterfactual alternative where it appears for an
+explicit guess, assumption or what-if label and factual basis. A label elsewhere does not
+cover it. Check whether subsequent events or profile background about later events are
+being used as justification for Jon's decision; they must not be. Consider what Jon could
+know then, the permitted sources and whether the reasoning weighs alternatives. Prohibited
+sources remain excluded unless the exercise leader explicitly authorized them in writing.
 For advocates check the assigned side, every required admission and prohibition, fairness
 to the opposing argument, uncertainty and closing. For judges check application of the
 assigned principles, questions and limits, fact-supported reasons, objection and doubt.
-Check the substance of every required output field. For each failure identify its location
-and explain the correction needed. Return JSON with exactly these three keys:
+For the Arendt-inspired judge, check that the ruling identifies concrete failures of
+judgment and individual responsibility in this case. Check the substance of every required
+output field. Deterministic warnings supplied with the assignment are leads to verify, not
+proof. Do not claim deterministic checks establish semantic truth. For each failure identify
+its location and explain the correction needed. Return JSON with exactly these three keys:
 {"evidence": [], "role": [], "required_output": []}
 Each array contains specific failures as strings. Leave an array empty only if its checks pass."""

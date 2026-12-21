@@ -5,7 +5,7 @@
 
 ## Baseline review
 
-2026-12-21 · Codex reviewed the working folder, created the three linked documents and ran offline verification. No commit was available to establish historical authorship. Use the [file inventory](CONTEXT.md#file-inventory) to identify the exact source and saved evidence reviewed.
+2026-12-21 · Codex reviewed the working folder, created the three linked documents and ran offline verification. No commit was available to establish historical authorship. Use the [file inventory](docs/artifact_inventory.md) to identify the exact source and saved evidence reviewed.
 
 ### TRB-01
 
@@ -27,49 +27,49 @@ Inspect judge inputs in the prompt builder. Compare all three saved rulings with
 
 ### TRB-04
 
-[Validation and retries](SPECIFICATION.md#trb-04-validation-and-retries) · [Execution](CONTEXT.md#execution) · [validate](tribunal/validate.py)
+[Validation and retries](SPECIFICATION.md#trb-04-validation-and-retries) · [Execution](CONTEXT.md#execution-and-configuration) · [validate](tribunal/validate.py)
 
 Mock tests cover recovery, exhaustion, validators and advocate failure. Invalid-judge display inspected in report.py. [Evidence](AUDIT_TRAIL.md#offline-verification)
 
 ### TRB-05
 
-[Provider configuration](SPECIFICATION.md#trb-05-provider-configuration) · [Configuration](CONTEXT.md#configuration) · [llm](tribunal/llm.py)
+[Provider configuration](SPECIFICATION.md#trb-05-provider-configuration) · [Configuration](CONTEXT.md#execution-and-configuration) · [llm](tribunal/llm.py)
 
 Mock exercised through the CLI. HTTP request construction inspected. Live transport unverified in this review. [Evidence](AUDIT_TRAIL.md#offline-verification)
 
 ### TRB-06
 
-[Run and persistence](SPECIFICATION.md#trb-06-run-and-persistence) · [Execution](CONTEXT.md#execution) · [cli](tribunal/cli.py)
+[Run and persistence](SPECIFICATION.md#trb-06-run-and-persistence) · [Execution](CONTEXT.md#execution-and-configuration) · [cli](tribunal/cli.py)
 
 Two fresh shuffled mock runs completed. Historical reports and individual records reconciled. [Evidence](AUDIT_TRAIL.md#saved-case-trace)
 
 ### TRB-07
 
-[Stability](SPECIFICATION.md#trb-07-stability) · [Experiments](CONTEXT.md#experiments) · [experiments](tribunal/experiments.py)
+[Stability](SPECIFICATION.md#trb-07-stability) · [Experiments](CONTEXT.md#experiments-and-evaluations) · [experiments](tribunal/experiments.py)
 
 Mock command completed and saved summary inspected. [Evidence](runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01/experiments/stability.json)
 
 ### TRB-08
 
-[Order effect](SPECIFICATION.md#trb-08-order-effect) · [Experiments](CONTEXT.md#experiments) · [experiments](tribunal/experiments.py)
+[Order effect](SPECIFICATION.md#trb-08-order-effect) · [Experiments](CONTEXT.md#experiments-and-evaluations) · [experiments](tribunal/experiments.py)
 
 Mock command completed. Historical trial rows retain the orders shown. [Evidence](runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01/experiments/order_effect.json)
 
 ### TRB-09
 
-[Prompt ablation](SPECIFICATION.md#trb-09-prompt-ablation) · [Experiments](CONTEXT.md#experiments) · [experiments](tribunal/experiments.py)
+[Prompt ablation](SPECIFICATION.md#trb-09-prompt-ablation) · [Experiments](CONTEXT.md#experiments-and-evaluations) · [experiments](tribunal/experiments.py)
 
 Mock command and bare-prompt test passed. Bare prompt still includes a judge-specific role marker. [Evidence](runs/gemini-full/20261221-145519-gemini-helium__gemini-helium-r01/experiments/ablation.json)
 
 ### TRB-10
 
-[Persona fidelity](SPECIFICATION.md#trb-10-persona-fidelity) · [Experiments](CONTEXT.md#experiments) · [evals](tribunal/evals.py)
+[Persona fidelity](SPECIFICATION.md#trb-10-persona-fidelity) · [Experiments](CONTEXT.md#experiments-and-evaluations) · [evals](tribunal/evals.py)
 
 Mock evaluation completed. Historical grader assessments available. Human agreement unverified. [Evidence](runs/gemini-full/evals/persona_fidelity.json)
 
 ### TRB-11
 
-[Fact discipline](SPECIFICATION.md#trb-11-fact-discipline) · [Experiments](CONTEXT.md#experiments) · [evals](tribunal/evals.py)
+[Fact discipline](SPECIFICATION.md#trb-11-fact-discipline) · [Experiments](CONTEXT.md#experiments-and-evaluations) · [evals](tribunal/evals.py)
 
 Mock evaluation completed. Historical grader flags include unsupported certainty in alternative outcomes. Human agreement unverified. [Evidence](runs/gemini-full/evals/fact_discipline.json)
 
@@ -147,7 +147,7 @@ Rechecked the existing test suite with the offline pytest command above. All 11 
 
 ## Asset pack review before publication
 
-2026-12-21 · Codex implemented the follow-up to the [conformance review](#asset-pack-conformance-review). The [validation requirement](SPECIFICATION.md#trb-04-validation-and-retries) and [execution context](CONTEXT.md#execution) describe the new normal case path. The original inventory and conformance findings above refer to the pre-change baseline.
+2026-12-21 · Codex implemented the follow-up to the [conformance review](#asset-pack-conformance-review). The [validation requirement](SPECIFICATION.md#trb-04-validation-and-retries) and [execution context](CONTEXT.md#execution-and-configuration) describe the new normal case path. The original inventory and conformance findings above refer to the pre-change baseline.
 
 - **Work.** The [review prompt](tribunal/prompts.py) checks each draft against its actual role instructions, charge sheet and required output. The [pipeline](tribunal/pipeline.py) saves the reviewer’s raw response and categorized findings under the corresponding draft attempt, returns findings to the author, and withholds a completed case on exhausted review. The [CLI](tribunal/cli.py) reserves a fresh case directory. The [mock provider](tribunal/llm.py) simulates successful review.
 - **Regression evidence.** The [tests](tests/test_pipeline.py) use a scripted review to reject an unlabeled prediction, accept its revision, reject a judge’s missing role obligation, and fail closed on an incomplete reviewer response. The offline pytest command above passed all 14 tests. A temporary mock batch using the same command as above with N_RUNS=2, REPS=1 and ABL=1 completed all six commands. Both aggregate files contained successful nested review records for all seven roles.
@@ -156,3 +156,36 @@ Rechecked the existing test suite with the offline pytest command above. All 11 
 ## Streamlit provider selection
 
 2026-12-21 · Codex implemented [TRB-12](SPECIFICATION.md#trb-12-web-execution) in the [web interface](CONTEXT.md#web-interface). Streamlit AppTest with injected client responses verified that launch makes no model call, the primary button requests the live provider, a live error reveals the manual fallback, and selecting fallback labels the output as simulated. A session rerun made no additional call. The existing 14 tests passed. Verification used local app execution and did not contact a model endpoint or publish a cloud deployment.
+
+## Build Turn 02 — correctness and context engineering
+
+2026-12-22 · OpenCode implemented the Turn 02 fixes against [TRB-01–TRB-12](SPECIFICATION.md) and the proposed TRB-13–TRB-24 roadmap. Full commands and observed outputs are in [Turn 02 verification](docs/verification/turn-02.md); decisions and remaining work are in the [development log](docs/development/turn-02.md) and [requirements traceability](docs/requirements-traceability.md). No live provider calls, no `.env` reads and no commits or pushes were made; the working tree is uncommitted against base commit `98d1129` on branch `main`.
+
+- **Requirements and work products.** Corrected valid-only experimental metrics, explicit ties/unavailable states and minimum valid sample sizes ([experiments.py](tribunal/experiments.py), [report.py](tribunal/report.py)); removed model-visible routing markers, moved mock routing out of band and added identical identity-free `bare` judge prompts plus `name_only` variant ([prompts.py](tribunal/prompts.py), [llm.py](tribunal/llm.py)); persisted sanitized partial attempt/review records on provider failure and validation exhaustion while keeping review gates fail-closed ([pipeline.py](tribunal/pipeline.py), [llm.py](tribunal/llm.py), [evals.py](tribunal/evals.py), [provenance.py](tribunal/provenance.py)); restored the exercise-leader exception and strengthened evidence precedence, labels, Arendt guidance and deterministic validation/warnings ([facts.py](tribunal/facts.py), [prompts.py](tribunal/prompts.py), [validate.py](tribunal/validate.py)); added schema-v2 provenance, same-model evaluation warnings and legacy outcome labeling ([provenance.py](tribunal/provenance.py), [evals.py](tribunal/evals.py), [report.py](tribunal/report.py)); restructured context docs (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `docs/artifact_inventory.md`, `SPECIFICATION.md`, `docs/requirements-traceability.md`, `README.md`).
+- **Regression evidence.** Added `tests/test_turn02_regressions.py` (25 functions, 30 collected cases) and made only clean-prompt/variant hook updates in `tests/test_pipeline.py`. Failing-first red run on the pre-fix code: `29 failed, 15 passed in 0.65s` (`/tmp/turn02_red.log`). Final offline command `PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider`: `44 passed in 0.39s` (rerun after doc updates: `44 passed in 0.62s`).
+- **Smoke and historical integrity.** Offline mock CLI run/stability/order/ablation/persona/facts sequence exited 0 in a temporary directory; `OUT=<tmp> N_RUNS=2 REPS=1 ABL=1 EXTRA="--provider mock" ./scripts/run_all.sh` exited 0 with all six steps. All 137 historical files under `runs/` matched their pre-edit SHA-256 snapshot (`sha256sum -c` exit 0).
+- **Verification boundary.** Live model compliance, provider behavior, UI rerun and semantic review accuracy remain unverified offline; no human-labeled grader calibration exists; historical Gemini eval/ablation artifacts remain legacy/unreviewed; proposed TRB-13–TRB-24 work (exact context capture, call logging, runtime isolation attestations, interactive courtroom, dashboard, public deployment safeguards, commit/model pinning, audit bundle, accessibility) is not complete.
+- **Content hashes.** SHA-256 of changed/new tracked documentation, source, and test files (excluding this audit file itself):
+
+```text
+60ad76b6dd6ec2ab35d229a6c8cd771125ba38897d747ce47c9380cb17b7349b  AGENTS.md
+22061e318474e3d3fa8de891384434a3abea4dc5d74e439697d26b14eb7e1867  CLAUDE.md
+954d6c21cc350a6bac069aa8059b869f7b97c6079538712db12e76d70a6be9a3  CONTEXT.md
+71922cbe9c3b84ee8a9ac15a056b4fd73e55cd006fd1f15bca1bd0ebfe548f73  SPECIFICATION.md
+c62d13edefc06112cea1b002f62b95a612d69c7e790152f3d1ae56994ef60199  README.md
+abefb6df63e559414a03b0137887c32543d243dff078fb490e3f139027b03adc  docs/artifact_inventory.md
+125e3a8f4b414365b51fdeca8072015a29d0a3303037d89d1944a894943b48d6  docs/requirements-traceability.md
+938c11d74b6aa20cbb05bd9399c2a0bff6c2c17b5f44f8f329241930cd4a17db  docs/development/turn-02.md
+e66f857e5be4bf7c143050211ce95527390bad01d5be1ea2105d2a5cb3651ecc  docs/verification/turn-02.md
+454230b4edaa9c4e5c9528636a727647d9b8fa836244fbe1fba2b49913a08ab2  tests/test_pipeline.py
+0442985fdd8b2d1d451389f80933e3d65d5f2b05214b038457e9985a3f1b9bbe  tests/test_turn02_regressions.py
+5f33a7a45248201fdb534243957ff00427b851fb7ce58703c4dd762c0e302354  tribunal/facts.py
+36f1567b88f630762918a0a4afaf479156f13312f1e85a5c76f6025a0c85e3a8  tribunal/llm.py
+9e2d16beb2b34fee039debc442e0bc2a71b389f2aae6fb98d77ba91760177613  tribunal/pipeline.py
+0e29d7816fbb6eb0b434b414c01ef263be2eef50faefea8b540ba7cb68dd915b  tribunal/prompts.py
+d6ecbd846e525d70925f4ac9652d1f1867ca5194169308a3341a3762ef749908  tribunal/validate.py
+17c0cac32d50facfa6cf1646561c82fc2af6a5e4584ce9061e7c3d29419cf43e  tribunal/provenance.py
+693911f4cbf7bcbd93a598e57b21e0481cdcfa7844e24918be625d0082339dcf  tribunal/experiments.py
+a4de1547c88665e205ffcb46093818aadae9a06b5f2f15bbac81f69478d34f02  tribunal/evals.py
+394ee0079f061f4c8e0085b48af917f2e583539c3aeefdf96fc23fc66d9ae7e1  tribunal/report.py
+```

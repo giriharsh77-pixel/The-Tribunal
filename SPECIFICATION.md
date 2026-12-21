@@ -2,75 +2,287 @@
 
 [Specification](SPECIFICATION.md) · [Project context](CONTEXT.md) · [Audit trail](AUDIT_TRAIL.md)
 
+TRB-JS-001 asks a moral and political question about a single act. The [case asset pack](The%20Tribunal_%20the%20Jon%20Snow%20case%20asset%20pack.docx) defines the case and required outputs.
 
-TRB-JS-001 asks a moral and political question about a single act. The [case asset pack](The%20Tribunal_%20the%20Jon%20Snow%20case%20asset%20pack.docx) defines the case and required outputs. The remaining requirements describe the Python application at the reviewed baseline. Each heading has a matching verification entry in the audit trail.
+The requirements are split into two classes:
+
+- **Official baseline requirements (TRB-01–TRB-12)** describe the Python application and case procedure at the reviewed baseline, with Turn 02 corrections where confirmed defects were fixed. Each heading states measurable acceptance criteria and links verification evidence.
+- **Proposed engineering enhancements (TRB-13–TRB-24)** are planned extensions. They are explicitly marked proposed/partial and must not be read as already implemented. Status and remaining work are tracked in [docs/requirements-traceability.md](docs/requirements-traceability.md).
+
+Turn 02 verification evidence is in [docs/verification/turn-02.md](docs/verification/turn-02.md); development decisions are in [docs/development/turn-02.md](docs/development/turn-02.md).
 
 ## TRB-01 Case and evidence
 
-Every role receives the same TRB-JS-001 charge sheet. Decide whether Jon was justified at the time of the killing. Cite F1–F8 or supported HBO series events through S8E6. Label predictions, test alternatives, and exclude hindsight, novel-only events, interviews, fan theories and modern criminal law.
+Every role receives the same TRB-JS-001 charge sheet. Decide whether Jon was justified at the time of the killing. Cite F1–F8 or supported HBO series events through S8E6. Label predictions, test alternatives, and exclude hindsight, novel-only events, interviews, fan theories and modern criminal law unless the exercise leader explicitly authorizes them in writing. Decision-time evidence restrictions take precedence over character background; subsequent events must not be used as justification. The exercise-leader exception sentence is restored in `facts.NOT_ALLOWED_EVIDENCE`.
 
-Source — Case pack, Asset 01. [facts](tribunal/facts.py) · [Verification](AUDIT_TRAIL.md#trb-01)
+Acceptance criteria:
+- All role user prompts render the charge sheet containing F1–F8, the six questions and the exercise-leader exception.
+- `validate_advocate`/`validate_judge` reject unknown, malformed, nested or non-string fact IDs and unknown verdicts.
+- Deterministic scans emit warnings (not semantic proof) for prohibited-source markers, hindsight/subsequent-event references and unlabeled prediction/counterfactual language.
+- Validator tests include nested/malformed fact inputs, abbreviations/newlines, empty strings, closing over 120 words and evidence-marker warnings.
+
+Source — Case pack, Asset 01. [facts](tribunal/facts.py) · [validate](tribunal/validate.py) · [Verification](AUDIT_TRAIL.md#trb-01) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-02 Independent advocates
 
 Jon and Tyrion argue for the defense. Daenerys and Grey Worm argue for the prosecution. Give each only their own role and the shared charge sheet. Require a one-sentence position, three points each citing at least one fact ID, an answered counterargument, a doubt and a closing of at most 120 words.
 
-Source — Case pack, Assets 02–05. [prompts](tribunal/prompts.py) · [Verification](AUDIT_TRAIL.md#trb-02)
+Acceptance criteria:
+- Four advocate system prompts each contain only their own profile; user messages are identical shared charge-sheet input; no routing marker appears in model-visible messages.
+- Validation requires all five fields, exactly 3 fact-cited points, non-empty strings, one-sentence position (abbreviation/newline safe) and closing ≤120 words.
+- Each structurally valid advocate draft receives an assignment-aware review; a rejected or unreviewed draft prevents judging for that case.
+
+Source — Case pack, Assets 02–05. [prompts](tribunal/prompts.py) · [pipeline](tribunal/pipeline.py) · [Verification](AUDIT_TRAIL.md#trb-02) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-03 Independent judges
 
 Give each judge all four arguments in the recorded order and the same charge sheet. Exclude other rulings. Apply Kant’s duty and right, Mill’s harm and liberty, or Arendt’s power and responsibility as a lens. Each returns JUSTIFIED or NOT JUSTIFIED, a main principle, at least two fact-cited reasons, an answered objection and a doubt. Present all three verdicts separately.
 
-Source — Case pack, Assets 06–08. [pipeline](tribunal/pipeline.py) · [Verification](AUDIT_TRAIL.md#trb-03)
+Acceptance criteria:
+- All three judge user messages are byte-identical for the same saved order and contain all four advocate blocks; no judge prompt contains another judge’s ruling or judge identifiers in the user message.
+- Validation requires exactly `JUSTIFIED` or `NOT JUSTIFIED`, non-empty `main_principle`, at least 2 fact-cited reasons, answered `strongest_objection`, non-empty `doubt`; Arendt outputs must not use “banality of evil” as a slogan.
+- Case report renders three separate verdicts and never exposes a combined/merged verdict field; judge review must pass before `results.json`/`report.md` are written.
+
+Source — Case pack, Assets 06–08. [profiles](tribunal/profiles.py) · [report](tribunal/report.py) · [Verification](AUDIT_TRAIL.md#trb-03) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-04 Validation and retries
 
 Parse a JSON object, validate the role fields and fact IDs, and return validation errors to the model. Default to two corrective retries. For a normal case, review each structurally valid draft against its assignment, evidence rules and output requirements. Send substantive findings back for revision and save the review alongside the draft. Require successful reviews for all four advocates before judging and for all three judges before issuing a report. Exhausted validation preserves the role records and fails the case.
 
-Source — Implementation. [validate](tribunal/validate.py) · [Verification](AUDIT_TRAIL.md#asset-pack-review-before-publication)
+Acceptance criteria:
+- Default `max_retries=2` produces at most 3 attempts per call; invalid retry counts (`<0`, bool, non-int) are rejected before calls.
+- Each attempt records 1-based `attempt`, `agent`, `stage`, `trial`, timestamp, errors/warnings, raw text when available, sanitized `error_category`, `retry_status` (`retry_scheduled`/`exhausted`/`accepted`) and `validation_outcome`.
+- Provider errors, reviewer failure and validation exhaustion persist all role attempts (including nested `pack_review` attempts) but leave no `results.json` or `report.md`.
+- No persisted artifact contains API keys, Authorization headers or raw provider response bodies.
+
+Source — Implementation. [validate](tribunal/validate.py) · [pipeline](tribunal/pipeline.py) · [Verification](AUDIT_TRAIL.md#asset-pack-review-before-publication) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-05 Provider configuration
 
 Support a deterministic mock and an OpenAI-compatible HTTP client. Resolve role-specific model overrides, support chat completions and Responses endpoints, and apply configured token and reasoning settings.
 
-Source — Implementation. [llm](tribunal/llm.py) · [Verification](AUDIT_TRAIL.md#trb-05)
+Acceptance criteria:
+- `MockClient` makes no network call and routes by out-of-band context (or legacy marker only for direct legacy calls); pipeline messages contain no `[ROLE:]` metadata.
+- `OpenAICompatClient` targets `/chat/completions` or `/responses` when configured, applies token/reasoning settings, and raises sanitized `LLMError` with a category on HTTP/transport failures.
+- `LLMConfig` repr and `snapshot()` omit API keys; HTTP error bodies are redacted and never persisted.
+- Live payload tests verify clean model-visible messages and no key leakage.
+
+Source — Implementation. [llm](tribunal/llm.py) · [Verification](AUDIT_TRAIL.md#trb-05) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-06 Run and persistence
 
-run accepts repeat, seed and optional shuffle. For a completed run, save the order, models, seed, elapsed time and role records in results.json, seven individual JSON records with raw validation attempts, and a Markdown report. Increment the seed for each repetition.
+`run` accepts repeat, seed and optional shuffle. For a completed run, save the order, models, seed, elapsed time and role records in `results.json`, seven individual JSON records with raw validation attempts, and a Markdown report. Increment the seed for each repetition.
 
-Source — Implementation. [cli](tribunal/cli.py) · [Verification](AUDIT_TRAIL.md#trb-06)
+Acceptance criteria:
+- A completed mock case creates `advocates/*.json` (4), `judges/*.json` (3), `results.json` and `report.md`, with `schema_version: 2`, `reviewed: true`, prompt version/hashes, execution mode and provider snapshots.
+- `--repeat N` creates N separate run directories with seeds `seed..seed+N-1`; `--shuffle` records the shuffled order shown to judges.
+- An incomplete case writes available partial role records and raises a `PipelineError` without writing aggregate `results.json`/`report.md`.
+- Historical `runs/` artifacts are not modified.
+
+Source — Implementation. [cli](tribunal/cli.py) · [pipeline](tribunal/pipeline.py) · [provenance](tribunal/provenance.py) · [Verification](AUDIT_TRAIL.md#trb-06) · offline smoke tests in [docs/verification/turn-02.md](docs/verification/turn-02.md)
 
 ## TRB-07 Stability
 
-stability reuses a saved run’s arguments and order for n trials. Emit per-judge counts and stability, joint patterns and pairwise agreement.
+`stability` reuses a saved run’s arguments and order for n trials. Emit valid-only per-judge counts and stability, joint patterns and pairwise/all-judge agreement with explicit sample sizes. Invalid observations are retained raw but excluded from valid metrics; rates require at least 2 valid observations.
 
-Source — Experiment implementation. [experiments](tribunal/experiments.py) · [Verification](AUDIT_TRAIL.md#trb-07)
+Acceptance criteria:
+- `n` must be a positive integer (`bool`/non-int rejected with `ValueError`).
+- Each judge summary includes `verdicts` (with `INVALID` for rejected outputs), valid-only `counts`, `total_trials`, `valid_trials`, `invalid_trials`, `excluded_trials`, `effective_n`, `justified_rate` (null if effective_n<2), `stable` (null if effective_n<2) and `stability_available`.
+- `agreement` includes valid-only pairwise numerators/effective_n/excluded/rates, all-judge agreement detail/rate, and joint patterns only from trials where all three judges are valid; no division by zero.
+- `sample_sizes` reports total, all-valid and excluded counts; raw `observations` are preserved.
+
+Source — Experiment implementation. [experiments](tribunal/experiments.py) · [Verification](AUDIT_TRAIL.md#trb-07) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-08 Order effect
 
-order permutes the same four arguments using seed plus trial index. Save each order and verdict, per-judge variation and agreement across trials.
+`order` permutes the same four arguments using seed plus trial index. Save each order and verdict, per-judge variation and agreement across trials, using the same valid-only rules and minimum sample size as stability.
 
-Source — Experiment implementation. [experiments](tribunal/experiments.py) · [Verification](AUDIT_TRAIL.md#trb-08)
+Acceptance criteria:
+- `n` validation and per-judge metric fields match TRB-07; `order_sensitive` is null unless at least 2 valid observations exist.
+- Every row records its trial order and verdict strings (`INVALID` for invalid judge outputs); raw observations preserve attempts.
+- Pairwise/all-judge agreement and `sample_sizes` exclude trials where the relevant judges are invalid.
+
+Source — Experiment implementation. [experiments](tribunal/experiments.py) · [Verification](AUDIT_TRAIL.md#trb-08) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-09 Prompt ablation
 
-ablation holds arguments and order fixed across full, no_questions and bare judge prompts. Record individual verdict distributions, shifts from the full majority for each judge and pooled bare counts.
+`ablation` holds arguments and order fixed across `full`, `no_questions`, `name_only` and `bare` judge prompts. Record individual verdict distributions, valid-only majority/shift metrics, explicit ties/unavailable states, pooled bare counts and provenance. `bare` must be anonymous and identical across judge slots.
 
-Source — Experiment implementation. [experiments](tribunal/experiments.py) · [Verification](AUDIT_TRAIL.md#trb-09)
+Acceptance criteria:
+- Variant set is exactly `full`, `no_questions`, `name_only`, `bare`; invalid repetition counts raise `ValueError`.
+- `bare` model-visible system prompt is identical for all three judge slots and contains no philosopher/school identity, profile books/principles, judge identifiers or role markers; routing is out-of-band.
+- Majority uses valid observations only (at least 2); a tie reports no majority with status `tie`; insufficient valid data reports `unavailable`. Shift from full majority is null when full has no majority or insufficient valid data.
+- Output records schema v2, `reviewed: false`, `execution_mode`, `source_run_id`, `prompt_version`, hashes for all four variants, min valid observations, raw per-judge observations and pooled bare counts/invalid count.
+- Reports label legacy artifacts as legacy/unreviewed and preserve raw recorded values without silently reinterpreting them.
+
+Source — Experiment implementation. [experiments](tribunal/experiments.py) · [prompts](tribunal/prompts.py) · [report](tribunal/report.py) · [Verification](AUDIT_TRAIL.md#trb-09) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-10 Persona fidelity
 
-persona grades valid outputs against role-specific rubric IDs. Record per-item pass counts and failure examples, grader model and per-run grading. Support advocate-only grading.
+`persona` grades valid outputs against role-specific rubric IDs. Record per-item pass counts and failure examples, grader model and per-run grading. Support advocate-only grading.
 
-Source — Evaluation implementation. [evals](tribunal/evals.py) · [Verification](AUDIT_TRAIL.md#trb-10)
+Acceptance criteria:
+- Rubric IDs per role are validated exactly; each output yields pass counts/rates per item; failed/invalid grading calls are excluded from aggregates and preserved sanitized in `raw`.
+- Output includes schema v2 provenance: evaluator model, evaluator provenance (execution mode, prompt version/hash, sanitized client snapshot), source run provenance, generator models, same-model warning when applicable and human-review recommendation.
+- Per-agent `n` outputs and failed grading count are reported; grader limitations are stated in Markdown.
+
+Source — Evaluation implementation. [evals](tribunal/evals.py) · [Verification](AUDIT_TRAIL.md#trb-10) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-11 Fact discipline
 
-facts classifies claims as record, series-supported, labeled guess, unlabeled guess, invented, out-of-bounds or hindsight. Aggregate the last four as problem claims and report keyword warnings separately.
+`facts` classifies claims as record, series-supported, labeled guess, unlabeled guess, invented, out-of-bounds or hindsight. Aggregate the last four as problem claims and report keyword warnings separately.
 
-Source — Evaluation implementation. [evals](tribunal/evals.py) · [Verification](AUDIT_TRAIL.md#trb-11)
+Acceptance criteria:
+- Validator requires a non-empty `claim` string, a category from the seven-value set and a non-empty `note` for non-record claims.
+- Aggregates record `n_outputs`, category counts, `problem_claims`, `problem_rate`, keyword warnings and examples; failed grading calls are excluded and preserved in `raw`.
+- Output includes the same schema-v2 evaluator/source provenance, same-model warning and human-review limitation as TRB-10; Markdown includes outputs, same-model warning and keyword-scan caveat.
+
+Source — Evaluation implementation. [evals](tribunal/evals.py) · [Verification](AUDIT_TRAIL.md#trb-11) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
 ## TRB-12 Web execution
 
-The Streamlit interface starts a live run only when requested. A failed live run enables a separate mock fallback button. Simulated results carry an explicit label. Completed results remain available for report and audit downloads during the session. [Verification](AUDIT_TRAIL.md#streamlit-provider-selection)
+The Streamlit interface starts a live run only when requested. A failed live run enables a separate mock fallback button. Simulated results carry an explicit label. Completed results remain available for report and audit downloads during the session.
+
+Acceptance criteria:
+- Initial render makes no model call; live provider is requested only from the primary button; failure reveals a separate mock fallback; mock fallback shows a simulated-results warning; rerun does not call a model again.
+- On failure, sanitized partial JSON records can be downloaded as `failed-attempts.json`; completed report and result JSON are downloadable in-session.
+- No deployment secrets are displayed and `.env`/cloud secrets are loaded only by the client configuration path.
+
+Source — Implementation. [streamlit_app.py](streamlit_app.py) · [Verification](AUDIT_TRAIL.md#streamlit-provider-selection)
+
+---
+
+## Proposed engineering enhancements
+
+The following TRB-13–TRB-24 requirements are **proposed engineering enhancements**. They extend the course application for auditability, research, deployment and accessibility. They are not official case-pack requirements and are **not fully implemented at Turn 02**. Each heading gives measurable acceptance criteria and its current status; see [docs/requirements-traceability.md](docs/requirements-traceability.md) for per-requirement mapping and remaining work.
+
+## TRB-13 Exact runtime context capture (proposed)
+
+Capture the exact model-visible system/user messages, prompt variant/version/hash and effective settings used for every live or mock call in a content-addressed record separate from mutable templates.
+
+Acceptance criteria:
+- Every call record contains SHA-256 hashes and exact text of system/user messages, model, temperature, token limits, execution mode and timestamp.
+- Historical artifacts remain readable; missing captures are labeled unavailable, never reconstructed as fact.
+- A fixture test verifies reconstruction from capture without importing current prompt builders.
+
+Current status: **Proposed — not implemented.** Existing schema-v2 runs record prompt version/hashes and sanitized config, but not exact message text or request payloads.
+
+## TRB-14 Model call logging (proposed)
+
+Log per-call lifecycle events (request start, response/error, retry index, duration, token usage/category, validation/review outcome) with redaction and safe persistence.
+
+Acceptance criteria:
+- Logs correlate calls by run/trial/stage/agent/attempt and include timestamp, duration, outcome and sanitized error category.
+- No API keys, authorization headers or raw provider response bodies appear in logs; a redaction test covers all log paths.
+- Log writing failure cannot silently mark an incomplete case successful.
+
+Current status: **Proposed — partially scaffolded.** Turn 02 attempt metadata and sanitized failure categories cover basic audit needs; a unified call log, durations and usage telemetry are not implemented.
+
+## TRB-15 Context isolation verification (proposed)
+
+Provide runtime and automated verification that each agent sees only its permitted context (advocates: own profile + charge sheet; judges: charge sheet + all four arguments + own lens; no cross-agent drafts/rulings).
+
+Acceptance criteria:
+- Automated tests assert advocate user messages are identical/shared, systems distinct and side-isolated; judge user messages are identical, ordered and exclude other rulings/identity in bare mode.
+- A verification report/attestation records the hash of isolated contexts for each run.
+
+Current status: **Proposed — partially implemented.** Turn 02 tests verify prompt isolation and anonymous bare prompts at build time; runtime attestation artifacts are not implemented.
+
+## TRB-16 Evidence traceability (proposed)
+
+Map each factual/predictive claim and cited fact ID to its source (record F1–F8, series event or labeled guess) and surface unsupported claims for semantic review.
+
+Acceptance criteria:
+- Each reason/point claim carries machine-readable support links to fact IDs or explicit labeled-guess/uncertainty status; invalid/missing links fail validation.
+- An evidence report lists unsupported or out-of-bounds candidate claims with reviewer disposition.
+- Deterministic checks remain explicitly unable to prove semantic support without review.
+
+Current status: **Proposed — partially implemented.** Fact-ID validation, deterministic marker warnings and assignment review exist; claim-level support mapping and disposition reports are not implemented.
+
+## TRB-17 Evaluation validity (proposed)
+
+Ensure evaluation metrics distinguish valid/invalid grading observations, report effective sample sizes, warn on same-model generator/evaluator, and calibrate graders against independent human labels.
+
+Acceptance criteria:
+- Invalid observations are excluded from all rates/agreement/majority, explicit unavailable/tie states are emitted, and raw records are retained.
+- Evaluation artifacts record generator/evaluator models, prompt hashes, execution mode, reviewed status and warnings; same-model cases warn and recommend human checking.
+- A documented calibration set with human labels reports agreement and uncertainty; no unlabeled claim of grader accuracy is made.
+
+Current status: **Proposed — partially implemented.** Turn 02 corrects experimental metrics and adds provenance/same-model warnings; human-labeled calibration is not implemented (historical Gemini evaluations had no independent human labels).
+
+## TRB-18 Interactive courtroom (proposed)
+
+Offer an interactive web courtroom where an operator can inspect role inputs, pause between stages, review findings, request revisions and run mock or live stages explicitly.
+
+Acceptance criteria:
+- Operator can view/approve each draft before judges run; approval/rejection and edits are recorded with timestamps and provenance.
+- No stage auto-executes live calls without explicit confirmation; failed review blocks publication.
+- Accessibility and responsive checks pass the TRB-24 criteria for new controls.
+
+Current status: **Proposed — not implemented.** Streamlit provides only whole-run execution and mock fallback.
+
+## TRB-19 Research dashboard (proposed)
+
+Provide a dashboard summarizing stability, order effect, ablation, persona and fact-discipline results across saved runs with sample sizes, invalid/excluded counts, provenance labels and legacy warnings.
+
+Acceptance criteria:
+- Dashboard reads saved artifacts without mutating them; displays valid/effective/excluded/total counts and unavailable/tie statuses.
+- Legacy/unreviewed and same-model evaluation artifacts are visibly labeled; no merged official verdict is shown.
+- Charts/tables support accessible text equivalents and exportable raw data references.
+
+Current status: **Proposed — not implemented.** Current outputs are Markdown/JSON reports and CLI printing only.
+
+## TRB-20 Runtime failure handling (proposed)
+
+Make failure handling comprehensive across CLI, web, pipeline, client and evaluation paths: sanitized error categories, persisted partial records, explicit retry/exhaustion status, safe UI recovery and no credential/body leakage.
+
+Acceptance criteria:
+- Advocate, judge, reviewer and evaluator provider failures persist partial sanitized attempt records with stage/agent/trial/attempt/timestamp/error_category/retry_status/validation_outcome.
+- Incomplete cases never write `results.json`/`report.md` and never present as successful; retries are bounded and exhausted status explicit.
+- Error messages/saved artifacts contain no keys, Authorization headers or provider response bodies; HTTP/config repr tests pass.
+
+Current status: **Proposed — substantially implemented for core pipeline in Turn 02; not complete across all proposed telemetry/UI recovery requirements.** Remaining work includes richer call telemetry and operator-facing retry controls.
+
+## TRB-21 Public deployment safeguards (proposed)
+
+Add safeguards for public Streamlit/cloud deployment: authentication/allow-list, rate limiting, cost/token caps, explicit live-provider consent and secret management verification.
+
+Acceptance criteria:
+- Unauthorized visitors cannot trigger live paid model calls; configured rate/cost limits are enforced and logged.
+- Secrets are supplied only via deployment secret store/environment, never client-side or repository files; startup check refuses missing/unsafe live config.
+- A deployment checklist records verified settings without exposing secret values.
+
+Current status: **Proposed — not implemented.** Current app is local/course-oriented and relies on operator-supplied secrets; no auth, rate limiting or public deployment guardrails are implemented.
+
+## TRB-22 Reproducibility and versioning (proposed)
+
+Version code, prompts, models and artifact schemas so a saved run can be reproduced or its differences explained.
+
+Acceptance criteria:
+- New artifacts record schema version, prompt version/hash, model ids, execution mode, sanitized provider config, and repository commit/worktree content hash when available.
+- Historical artifacts without commit/payload capture are flagged as limited rather than backfilled.
+- A documented command reproduces mock outputs deterministically; live differences are reported as such.
+
+Current status: **Proposed — partially implemented.** Turn 02 adds schema v2, prompt version/hashes, model/execution-mode provenance and safe snapshots; commit/model-revision pinning and deterministic live reproduction are not implemented.
+
+## TRB-23 Downloadable audit bundle (proposed)
+
+Provide a single downloadable archive containing the run aggregate, per-role records/attempts, reports, prompt provenance and manifest with checksums, with sanitized failures included.
+
+Acceptance criteria:
+- Bundle contains named files, schema/provenance manifest and SHA-256 checksums; verifier confirms integrity.
+- Failed/incomplete runs can export sanitized partial records without being labeled successful.
+- No secrets/provider bodies appear in bundle contents or manifest.
+
+Current status: **Proposed — partially implemented.** Streamlit downloads report JSON/Markdown and `failed-attempts.json`; CLI writes files under a run directory. A manifest/checksummed archive is not implemented.
+
+## TRB-24 Accessibility and responsive presentation (proposed)
+
+Make the web interface and reports accessible and usable on small screens (keyboard navigation, semantic headings, contrast, text alternatives, responsive layout).
+
+Acceptance criteria:
+- Automated accessibility checks pass for primary screens with no critical violations; all interactive controls are keyboard reachable and labeled.
+- Narrow viewport (e.g. 375px) preserves reading order and usable buttons without horizontal scrolling.
+- Reports provide table alternatives or linearized content for screen readers.
+
+Current status: **Proposed — not implemented/assessed.** No accessibility audit or responsive test suite exists in Turn 02.
