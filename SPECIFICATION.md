@@ -141,20 +141,20 @@ Source — Evaluation implementation. [evals](tribunal/evals.py) · [Verificatio
 
 ## TRB-12 Web execution
 
-The Streamlit interface starts a live run only when requested. A failed live run enables a separate mock fallback button. Simulated results carry an explicit label. Completed results remain available for report and audit downloads during the session.
+The Streamlit interface starts a live run only after explicit live-provider selection and a separate confirmation checkbox, and respects server-side call limits and bounded retries. Opening or navigating pages makes no model call. A failed live run is reported as failed with sanitized partial audit evidence and is never silently replaced by mock output. An always-available, clearly labelled offline mock demonstration runs only from its own explicit button. Completed and failed audit artifacts remain available for report/ZIP/JSON downloads during the session after navigation and reruns.
 
 Acceptance criteria:
-- Initial render makes no model call; live provider is requested only from the primary button; failure reveals a separate mock fallback; mock fallback shows a simulated-results warning; rerun does not call a model again.
-- On failure, sanitized partial JSON records can be downloaded as `failed-attempts.json`; completed report and result JSON are downloadable in-session.
+- Initial render makes no model call; live provider is requested only after explicit provider selection and confirmation; failure exposes sanitized partial evidence without completed reports; the offline mock demonstration is clearly labelled and never silently substituted; rerun does not call a model again.
+- On failure, sanitized partial audit artifacts can be downloaded via the audit ZIP and available artifact downloads; completed report, result JSON and audit artifacts are downloadable in-session.
 - No deployment secrets are displayed and `.env`/cloud secrets are loaded only by the client configuration path.
 
-Source — Implementation. [streamlit_app.py](streamlit_app.py) · [Verification](AUDIT_TRAIL.md#streamlit-provider-selection)
+Source — Implementation. [streamlit_app.py](streamlit_app.py), [tribunal/ui/](tribunal/ui/) · [Turn 04 verification](docs/verification/turn-04.md) · [Original provider-selection entry](AUDIT_TRAIL.md#streamlit-provider-selection)
 
 ---
 
 ## Proposed engineering enhancements
 
-The following TRB-13–TRB-24 requirements are **proposed engineering enhancements**. They extend the course application for auditability, research, deployment and accessibility. They are not official case-pack requirements and are **not fully implemented at Turn 02**. Each heading gives measurable acceptance criteria and its current status; see [docs/requirements-traceability.md](docs/requirements-traceability.md) for per-requirement mapping and remaining work.
+The following TRB-13–TRB-24 requirements are **proposed engineering enhancements**. They extend the course application for auditability, research, deployment and accessibility. They are not official case-pack requirements. Turn 03 implemented the runtime auditability subset and Turn 04 implemented the interactive six-section UI, research dashboard, local safeguards, expanded audit downloads and scripted responsive checks; remaining gaps are identified in each heading and in [docs/requirements-traceability.md](docs/requirements-traceability.md).
 
 ## TRB-13 Exact runtime context capture (proposed)
 
@@ -165,7 +165,7 @@ Acceptance criteria:
 - Historical artifacts remain readable; missing captures are labeled unavailable, never reconstructed as fact.
 - A fixture test verifies reconstruction from capture without importing current prompt builders.
 
-Current status: **Proposed — not implemented.** Existing schema-v2 runs record prompt version/hashes and sanitized config, but not exact message text or request payloads.
+Current status: **Implemented in Turn 03.** New runs capture exact sanitized model-visible system/user inputs, prompt/config hashes and live request-hash verification in `context.json`; historical artifacts remain unbackfilled.
 
 ## TRB-14 Model call logging (proposed)
 
@@ -176,7 +176,7 @@ Acceptance criteria:
 - No API keys, authorization headers or raw provider response bodies appear in logs; a redaction test covers all log paths.
 - Log writing failure cannot silently mark an incomplete case successful.
 
-Current status: **Proposed — partially scaffolded.** Turn 02 attempt metadata and sanitized failure categories cover basic audit needs; a unified call log, durations and usage telemetry are not implemented.
+Current status: **Implemented in Turn 03.** New runs write an append-only sanitized `call_log.jsonl` with stage/agent/attempt lifecycle, durations, outcomes, usage when reported and sanitized error categories.
 
 ## TRB-15 Context isolation verification (proposed)
 
@@ -186,7 +186,7 @@ Acceptance criteria:
 - Automated tests assert advocate user messages are identical/shared, systems distinct and side-isolated; judge user messages are identical, ordered and exclude other rulings/identity in bare mode.
 - A verification report/attestation records the hash of isolated contexts for each run.
 
-Current status: **Proposed — partially implemented.** Turn 02 tests verify prompt isolation and anonymous bare prompts at build time; runtime attestation artifacts are not implemented.
+Current status: **Implemented in Turn 03 (deterministic checks only).** `isolation_report.json` records ISO-01–ISO-09 against captured contexts; these checks do not prove internal model independence or semantic fairness.
 
 ## TRB-16 Evidence traceability (proposed)
 
@@ -197,7 +197,7 @@ Acceptance criteria:
 - An evidence report lists unsupported or out-of-bounds candidate claims with reviewer disposition.
 - Deterministic checks remain explicitly unable to prove semantic support without review.
 
-Current status: **Proposed — partially implemented.** Fact-ID validation, deterministic marker warnings and assignment review exist; claim-level support mapping and disposition reports are not implemented.
+Current status: **Implemented in Turn 03 (deterministic trace only).** `evidence_trace.json` maps F1–F8 citations and reverse claim lookup with validity/label flags; semantic support remains unverified and requires human review.
 
 ## TRB-17 Evaluation validity (proposed)
 
@@ -208,7 +208,7 @@ Acceptance criteria:
 - Evaluation artifacts record generator/evaluator models, prompt hashes, execution mode, reviewed status and warnings; same-model cases warn and recommend human checking.
 - A documented calibration set with human labels reports agreement and uncertainty; no unlabeled claim of grader accuracy is made.
 
-Current status: **Proposed — partially implemented.** Turn 02 corrects experimental metrics and adds provenance/same-model warnings; human-labeled calibration is not implemented (historical Gemini evaluations had no independent human labels).
+Current status: **Partially implemented (Turns 02–03).** Valid-only metrics, provenance/same-model warnings, claim validation and blank human-calibration templates exist; no human labels or grader-accuracy ground truth are recorded.
 
 ## TRB-18 Interactive courtroom (proposed)
 
@@ -219,7 +219,7 @@ Acceptance criteria:
 - No stage auto-executes live calls without explicit confirmation; failed review blocks publication.
 - Accessibility and responsive checks pass the TRB-24 criteria for new controls.
 
-Current status: **Proposed — not implemented.** Streamlit provides only whole-run execution and mock fallback.
+Current status: **Proposed — partially implemented in Turn 04.** Six-section UI, real progress events, interactive evidence and separate judicial panels are verified offline; live verification and manual per-draft approve/reject/editing remain unimplemented.
 
 ## TRB-19 Research dashboard (proposed)
 
@@ -230,7 +230,7 @@ Acceptance criteria:
 - Legacy/unreviewed and same-model evaluation artifacts are visibly labeled; no merged official verdict is shown.
 - Charts/tables support accessible text equivalents and exportable raw data references.
 
-Current status: **Proposed — not implemented.** Current outputs are Markdown/JSON reports and CLI printing only.
+Current status: **Proposed — implemented in Turn 04 as a read-only dashboard.** Plotly charts and JSON/text expanders read compatible schema-v2 artifacts with legacy/unreviewed labels; an explicit synthetic mock demo is available. No UI-launched live experiment batches and no formal WCAG audit.
 
 ## TRB-20 Runtime failure handling (proposed)
 
@@ -241,7 +241,7 @@ Acceptance criteria:
 - Incomplete cases never write `results.json`/`report.md` and never present as successful; retries are bounded and exhausted status explicit.
 - Error messages/saved artifacts contain no keys, Authorization headers or provider response bodies; HTTP/config repr tests pass.
 
-Current status: **Proposed — substantially implemented for core pipeline in Turn 02; not complete across all proposed telemetry/UI recovery requirements.** Remaining work includes richer call telemetry and operator-facing retry controls.
+Current status: **Proposed — partially implemented (Turns 02–04).** Sanitized partial failure records, bounded limits/call budget, failed-run audit downloads and UI failure states are verified offline; live network failure behavior and resumable/richer operator recovery are not.
 
 ## TRB-21 Public deployment safeguards (proposed)
 
@@ -252,7 +252,7 @@ Acceptance criteria:
 - Secrets are supplied only via deployment secret store/environment, never client-side or repository files; startup check refuses missing/unsafe live config.
 - A deployment checklist records verified settings without exposing secret values.
 
-Current status: **Proposed — not implemented.** Current app is local/course-oriented and relies on operator-supplied secrets; no auth, rate limiting or public deployment guardrails are implemented.
+Current status: **Proposed — partially implemented in Turn 04.** Explicit provider selection, live confirmation, server-side call limits, bounded retries, batch-script guards and secret-file ignores exist locally; authentication/allow-listing, per-user rate/cost limiting and cloud secret-store verification are not implemented.
 
 ## TRB-22 Reproducibility and versioning (proposed)
 
@@ -263,7 +263,7 @@ Acceptance criteria:
 - Historical artifacts without commit/payload capture are flagged as limited rather than backfilled.
 - A documented command reproduces mock outputs deterministically; live differences are reported as such.
 
-Current status: **Proposed — partially implemented.** Turn 02 adds schema v2, prompt version/hashes, model/execution-mode provenance and safe snapshots; commit/model-revision pinning and deterministic live reproduction are not implemented.
+Current status: **Proposed — partially implemented (Turns 02–04).** Schema-v2 provenance, prompt/context hashes, manifest checksums and Turn 04 `execution_limits`/`model_calls_reserved` are recorded; commit/model-revision pinning and deterministic live reproduction are not implemented.
 
 ## TRB-23 Downloadable audit bundle (proposed)
 
@@ -274,7 +274,7 @@ Acceptance criteria:
 - Failed/incomplete runs can export sanitized partial records without being labeled successful.
 - No secrets/provider bodies appear in bundle contents or manifest.
 
-Current status: **Proposed — partially implemented.** Streamlit downloads report JSON/Markdown and `failed-attempts.json`; CLI writes files under a run directory. A manifest/checksummed archive is not implemented.
+Current status: **Implemented in Turns 03–04.** Manifest-checksummed whitelist ZIP bundles for completed and failed runs plus in-session individual artifact downloads (report, results, context, call log, evidence trace, isolation report, metrics, manifest) are verified offline; pattern-based redaction and browser-session-only storage remain limitations.
 
 ## TRB-24 Accessibility and responsive presentation (proposed)
 
@@ -285,4 +285,4 @@ Acceptance criteria:
 - Narrow viewport (e.g. 375px) preserves reading order and usable buttons without horizontal scrolling.
 - Reports provide table alternatives or linearized content for screen readers.
 
-Current status: **Proposed — not implemented/assessed.** No accessibility audit or responsive test suite exists in Turn 02.
+Current status: **Proposed — partially implemented in Turn 04.** Theme, focus styles, HTML escaping and Playwright desktop 1440×1250 / mobile 390×844 checks (no overflow/page errors) are recorded in Turn 04 verification; no formal axe/WCAG or screen-reader audit has been run.

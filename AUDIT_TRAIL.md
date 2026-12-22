@@ -244,3 +244,82 @@ f2bdf7cdc8c28df752725abfd91df6c16324edf19c479c4456302bf404ea73d2  tribunal/pipel
 4b60b0e3b35f362fd243a3d0b679744fd05e09335017223f288c6bcb1d98fb34  tests/test_turn03_runtime_audit.py
 3b3a7406f572f851d593f25dfaec711c0dd1d377886218f40838a88e33835a72  tests/test_turn03_isolation_evidence.py
 ```
+
+## Build Turn 04 — Premium Interactive Tribunal
+
+2026-12-22 · OpenCode implemented Turn 04 against the interactive courtroom/research roadmap
+([TRB-12](SPECIFICATION.md#trb-12-web-execution) update and TRB-18–TRB-24). Full commands,
+observed results, browser checks and limitations are in [Turn 04 verification](docs/verification/turn-04.md);
+decisions and file responsibilities are in [development log](docs/development/turn-04.md) and
+[requirements traceability](docs/requirements-traceability.md). Changes are uncommitted against
+base commit `d5a884c`; no commit, push, deployment or live provider call was made, and no
+`.env` contents were read.
+
+- **Work products.** Added bounded execution safeguards (`safeguards.py`, call budget and
+  limit enforcement in `pipeline.py`/`audit.py`, explicit-provider and `ALLOW_LIVE=1` batch
+  guard in `scripts/run_all.sh`); modular six-section Streamlit UI (`tribunal/ui/theme.py`,
+  `components.py`, `state.py`, `sidebar.py`, `dossier.py`, `courtroom.py`, `arguments.py`,
+  `chamber.py`, `research.py`, `audit_inspector.py`); thin coordinator and safe pending
+  navigation (`streamlit_app.py`); pinned `plotly==6.5.0` alongside `streamlit==1.64.0`
+  (`requirements.txt`); dark theme config (`.streamlit/config.toml`, with `secrets.toml`
+  remaining ignored); and documentation updates (`README.md`, `CONTEXT.md`, `SPECIFICATION.md`,
+  `docs/requirements-traceability.md`, `docs/development/turn-04.md`,
+  `docs/verification/turn-04.md`).
+- **Failing-first and final regression evidence.** Added `tests/test_turn04_safeguards_ui.py`
+  (8 functions) and `tests/test_turn04_app.py` (22 tests via parametrization). Red baseline:
+  safeguards module failed collection with `ModuleNotFoundError: No module named
+  'tribunal.safeguards'` (`/tmp/turn04_red.log`); app suite `15 failed in 4.48s`
+  (`/tmp/turn04_red_app.log`). Final offline suite:
+  `PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider` →
+  `95 passed in 16.04s`. Two new-test fixture expectations were corrected for accuracy during
+  implementation (performance summary has no `reviewed` field; context prompt test selects Jon's
+  recorded call) without weakening requirements.
+- **Smoke, guards and historical integrity.** In a fresh temporary directory with explicit
+  `--provider mock`, the CLI run/stability/order/ablation/persona/facts sequence and
+  `OUT=<tmp> N_RUNS=2 REPS=2 ABL=2 EXTRA="--provider mock" ./scripts/run_all.sh` exited 0 and
+  wrote complete audit bundles; manifest/metrics recorded the 14-call minimum, limits and
+  `model_calls_reserved: 14`. The batch script exited 2 before Python when `EXTRA` omitted a
+  provider, and exited 2 without `ALLOW_LIVE=1` for `EXTRA="--provider openai"` (no output
+  directory created). All 137 historical `runs/` files matched their pre-edit SHA-256 snapshots
+  before and after smoke/UI checks (`shasum -a 256 -c` exit 0 for both snapshots).
+- **Browser verification.** Headless Playwright/Chromium against the local mock-only app at
+  desktop 1440×1250 and mobile 390×844: all six sections opened, explicit offline mock
+  demonstration executed, arguments evidence toggle and audit tabs/downloads exercised, no
+  horizontal overflow and no page errors in any checked state, theme/font/tooltip/progress
+  styles measured. Artifacts were written under `/tmp/turn04-visual2/` only. Live provider
+  execution remains unverified; no live button was selected.
+- **Verification boundary.** Offline deterministic checks, mock AppTests and scripted viewport
+  checks cannot establish live provider behavior, semantic truth, internal model independence,
+  grader accuracy or full WCAG conformance. No auth, per-user rate/cost caps, manual per-draft
+  approval editor or cloud secret-store verification exists; reports retain same-model and
+  human-review warnings.
+- **Content hashes (changed/new files excluding this audit file).**
+
+```text
+adaa120b82c0d22c8e28c65338ff806f9aad7f5ebce286a25c1b14e8a2a04976  requirements.txt
+734b945dacb51f8dea06d20cc7a11fba715b7eb63292989eca5661c288e79eaf  scripts/run_all.sh
+e4e772b1d2a17678be31fff9bf5c65978a4a93507000c47524941b74e6d88729  streamlit_app.py
+674f6321e83f6390f70d2475ccf361968b6fda78ffaa2ecf413db2d5708778e1  .streamlit/config.toml
+82273accc1ddcd0bb7c1d7e2dcc2069d524a29df918cea79ae6687dfe838b161  tribunal/safeguards.py
+52817cc9fe782575be9bb8c15e3a55f7418c48c01d7a810910d81645ba3a050c  tribunal/audit.py
+6635008aa70c4aa7de29be9f52ab921c184a4fa382122128ddf2121306a0e48a  tribunal/pipeline.py
+44a6a1cb64a30a362d4263c6a7da991b73115ea4f9318d8fd2684c1c7419cd3b  tribunal/ui/__init__.py
+29b4f2b43f6305d287897f6808e69adb954c8acf89b68ebcab4e9faace1cb1fa  tribunal/ui/theme.py
+c03ddd9e5928d319c847ae5a54fdb9917fe61b0706660c490b57d9c3256151e7  tribunal/ui/components.py
+4e66baab5f61827d467b1abc3ebaac89763464936c18db416222dbb50ebf99d4  tribunal/ui/state.py
+4d6fb8490757c8f73f0f211dd0ff33128eadbc3ba30c9f8e2f53aa23828367a5  tribunal/ui/sidebar.py
+994d34458ff953c32760589b076ce8ca7af2988cdcb861c2140596797cb04c57  tribunal/ui/dossier.py
+94f79aca2396ca386ad1f102c4af7599c1a942858a6ce8dbbb175834ecd00a8b  tribunal/ui/courtroom.py
+80d681b486fcdc253ed3142286365b7bc884c30e2231d8adcb5c2780c30b7cb1  tribunal/ui/arguments.py
+0b4567f261a4254cf0fdfbc3cf0dd71a261b1649e408f6a22a89f9d5b911f390  tribunal/ui/chamber.py
+795d9e41a610a2d18017083ef7e3fdc4a03242a6a7f6a82eec57dfb3f61b02c6  tribunal/ui/research.py
+164ee8b4f5f822fa43e11c01a03a7252b6450fd9e8a6382b5c8fdde13306f8ea  tribunal/ui/audit_inspector.py
+5de3804da9e337c1ae0083e8c6d8fe9027f2da8d5607e883541ab195b93581a5  tests/test_turn04_safeguards_ui.py
+b59a13d16c9769042114da097c6a44c4ee601b047171384819e2f5557273d54a  tests/test_turn04_app.py
+6c2cd9b416bbe40e8964b9b2ee538dde11eaa68a322ee6cc0697fe6338b14520  README.md
+87a2d38a1f71eb9de5277b31fb4cc868e0e58d284fe6453a3d14fa44ab4a5e1e  CONTEXT.md
+0b266e8182c832feb22564fc089634194703229fa93938ba6b007b7488078aeb  SPECIFICATION.md
+41617a630039cd5646a5ec959b46b3da8c14536a09fe00172ae1b613d49e1257  docs/requirements-traceability.md
+3af2d4fa18b930b60f986fbc5d7e162c3a278ed6352206928a354638c9a93a12  docs/development/turn-04.md
+b73a27b5abb77096fc9a99851ffc9ddc8fc4f3685fa7cbc04899444b9475bd35  docs/verification/turn-04.md
+```

@@ -4,40 +4,69 @@
 
 ## Current state
 
+Build Turn 04 (2026-12-22) adds a six-section interactive Streamlit courtroom and research
+app on top of the Turn 02/03 pipeline and audit bundle: Case Dossier, Live Courtroom,
+Arguments, Judicial Chamber, Research Lab and Audit Inspector. No commit, push, deployment or
+live provider call was made; historical `runs/` artifacts remain untouched.
+
+- **Safeguards (`safeguards.py`, `pipeline.py`, `scripts/run_all.sh`).** Bounded limits
+  (`DEFAULT_MAX_RETRIES=2`, `DEFAULT_MAX_MODEL_CALLS=60`, `MAX_BOUNDED_RETRIES=5`,
+  `MIN_STANDARD_MODEL_CALLS=14`, hard cap 500), thread-safe call-budget reservation and
+  sanitized `call_limit_exceeded` failures without `results.json`/`report.md`. Batch runs
+  require explicit `--provider mock|openai` in `EXTRA`; live batches additionally require
+  `ALLOW_LIVE=1`.
+- **Six UI sections (`tribunal/ui/`).** Render/navigation makes no model call. The sidebar
+  shows identity, case ID, mode, trial status/ID, navigation, audit-ZIP download and a
+  session-only new-trial action.
+- **Courtroom/arguments.** Real `on_event` progress drives four advocate and three judge cards
+  with stage/attempt/review/validation/duration details; judges wait for all advocates to pass
+  review. Offline mock is an explicit button; live requires provider selection plus separate
+  confirmation (re-checked in code) and shows the 14-call minimum and server caps. Arguments
+  provide interactive F1–F8 fact cards and optional comparison. Judicial Chamber keeps three
+  independent panels and never a merged verdict, majority or winner.
+- **Research Lab.** Plotly charts read compatible schema-v2 stability/order/ablation/persona/
+  facts/performance artifacts without mutation; missing/legacy artifacts stay explicit.
+  Provenance labels come only from recorded metadata. An explicit button runs a labelled
+  synthetic mock demo via `MockClient` in a temporary directory; no live experiment starts
+  automatically and same-model evaluations remain flagged.
+- **Audit Inspector.** Eight tabs cover overview, sanitized call-context inspector, searchable
+  call log, ISO-01–ISO-09 checks, F1–F8 evidence explorer, validation/retries, manifest and
+  Download centre; failed runs expose sanitized partial evidence and ZIP without completed
+  artifacts.
+- **Theme/deps.** `.streamlit/config.toml` sets the palette and disables usage stats
+  (`secrets.toml` stays ignored); `requirements.txt` pins `streamlit==1.64.0` and
+  `plotly==6.5.0`; dynamic model text is HTML-escaped.
+
+See [Turn 04 verification](docs/verification/turn-04.md) and [development log](docs/development/turn-04.md).
+
+## Previous build state — Turn 03
+
 Build Turn 03 (2026-12-22) adds execution-scoped runtime auditability on top of Turn 02 without
-changing the seven-agent protocol, fail-closed review gates, valid-only experiments or historical
-`runs/` artifacts.
+changing the seven-agent protocol, review gates, valid-only experiments or historical `runs/`.
 
 - Every case run writes a sanitized audit bundle: `context.json` (actual invocation-boundary
-  system/user inputs, hashes, settings and provider request-hash verification), append-only
-  `call_log.jsonl` (generation/review/repair/retry attempts, timings, outcomes, actual reported
-  token usage when available and sanitized error categories), `isolation_report.json` (ISO-01 to
-  ISO-09 deterministic checks), `evidence_trace.json` (F1–F8 trace plus reverse claim lookup and
-  label analysis), `metrics.json` (separated wall/provider timings, counts, per-agent durations,
-  tokens, citations, optional explicit-price cost) and `manifest.json` (schema-v2 provenance and
-  SHA-256 checksums excluding itself). Completed runs additionally write `results.json` and
-  `report.md`; failed/partial runs retain available audit artifacts and role records but withhold
-  completed reports.
-- Trial and call IDs are unique per execution; deterministic context capture records sanitized
-  messages actually passed at the invocation boundary and verifies live request hashes against
-  the actual sanitized HTTP payload. Hidden reasoning/CoT, credentials, headers and provider
-  response bodies are never persisted. Deterministic redaction is pattern-based and documented as
-  a limitation.
-- `tribunal.audit.verify_manifest` verifies integrity and detects modified/missing artifacts;
-  `export_audit_bundle`/`build_audit_bundle` produce symlink-safe, whitelist-only ZIP archives for
-  completed and failed runs. Streamlit preserves the bundle bytes in session state before
-  temporary-directory cleanup. Optional progress callbacks report real lifecycle events without
-  coupling the runtime to Streamlit.
-- Human calibration templates (`tribunal/calibration.py`) cover claim support and persona
-  fidelity; human fields remain empty and agreement metrics unavailable until a human records
-  labels. Model/deterministic evaluations are not ground truth.
-- Turn 02 schema-v2 provenance, out-of-band mock routing, four judge variants
-  (`full`, `no_questions`, `name_only`, `bare`), valid-only experiment metrics, sanitized error
-  handling and legacy labeling remain in place.
+  messages, hashes, settings, live request-hash verification), append-only `call_log.jsonl`
+  (lifecycle/retry attempts, timings, outcomes, reported usage, sanitized error categories),
+  `isolation_report.json` (ISO-01–ISO-09 deterministic checks), `evidence_trace.json` (F1–F8
+  trace and reverse claim lookup/labels), `metrics.json` (separated wall/provider timings,
+  counts, tokens, citations, optional explicit-price cost) and `manifest.json` (schema-v2
+  provenance and SHA-256 checksums). Completed runs add `results.json`/`report.md`;
+  failed/partial runs keep audit artifacts/role records and withhold completed reports.
+- Trial/call IDs are unique per execution; hidden reasoning/CoT, credentials, headers and
+  provider bodies are never persisted; deterministic redaction is pattern-based and documented
+  as a limitation. `verify_manifest` detects modified/missing artifacts; `export_audit_bundle`
+  creates symlink-safe whitelist ZIPs for completed/failed runs; Streamlit preserves bundle
+  bytes in session state; optional progress callbacks report real lifecycle events without
+  coupling runtime to Streamlit.
+- Human calibration templates (`calibration.py`) cover claim support and persona fidelity;
+  human fields stay empty and agreement metrics unavailable until labels exist.
+  Model/deterministic evaluations are not ground truth.
+- Turn 02 schema-v2 provenance, out-of-band mock routing, judge variants (`full`,
+  `no_questions`, `name_only`, `bare`), valid-only metrics, sanitized errors and legacy
+  labeling remain.
 
 See [Turn 03 verification](docs/verification/turn-03.md) and
-[runtime audit reference](docs/runtime-audit.md) for artifact schemas, commands, red/green test
-evidence, smoke checks and remaining limitations.
+[runtime audit reference](docs/runtime-audit.md) for schemas, commands, evidence and limits.
 
 ## Case inputs
 
@@ -68,8 +97,11 @@ hidden reasoning and headers are not persisted. See [runtime audit reference](do
 
 Run from the project root to load `.env`; explicitly exported variables take precedence. Live
 settings are `TRIBUNAL_BASE_URL`, `TRIBUNAL_API_KEY`, `TRIBUNAL_MODEL`,
-`TRIBUNAL_MAX_TOKENS` and `TRIBUNAL_REASONING_EFFORT`. Defaults: 1,800 output tokens,
-temperature 0.7 for case calls and 0 for graders. Mock mode bypasses live configuration.
+`TRIBUNAL_MAX_TOKENS` and `TRIBUNAL_REASONING_EFFORT`. Turn 04 adds optional server-side caps
+`TRIBUNAL_MAX_RETRIES` (default 2, maximum 5) and `TRIBUNAL_MAX_MODEL_CALLS` (default 60,
+maximum 500). Defaults: 1,800 output tokens, temperature 0.7 for case calls and 0 for graders.
+Mock mode bypasses live configuration. Batch runs require explicit `EXTRA="--provider mock"`
+(offline) or `ALLOW_LIVE=1 EXTRA="--provider openai"`.
 See [.env.example](.env.example) and [llm.py](tribunal/llm.py).
 
 ## Experiments and evaluations
@@ -135,12 +167,20 @@ hashes. Historical `runs/` directories remain untouched and ignored by Git.
 
 ## Web interface
 
-The [Streamlit entry point](streamlit_app.py) uses the same client factory, case pipeline and
-report renderer as the CLI. A live run requires an explicit click; a failed live run enables a
-separate mock fallback, whose results are labeled simulated. Runs use temporary output
-directories; completed results, sanitized failed records and the sanitized audit ZIP bundle are
-preserved in session state for download during the session. A dedicated progress UI and
-interactive courtroom workflow are not implemented. [Setup](README.md#streamlit-interface)
+The [Streamlit entry point](streamlit_app.py) is a thin coordinator over the same client
+factory, pipeline and report/audit schemas as the CLI. The modular UI in
+[tribunal/ui/](tribunal/ui/) provides six sections (Case Dossier, Live Courtroom, Arguments,
+Judicial Chamber, Research Lab, Audit Inspector). Opening or navigating sections makes no
+model calls. A mock trial runs only from the explicitly labelled offline button; a live run
+requires selecting the live provider, checking an explicit confirmation and respects server
+call limits and bounded retries. A failed live run is reported as failed with sanitized
+evidence and is never silently replaced by mock output; the operator can choose the separate
+offline mock demonstration or start a new trial. Completed results, failed partial records and
+the sanitized audit ZIP bundle and artifacts are retained in Streamlit session state only for
+the browser session, with downloads available after navigation and reruns. Playwright checks
+at 1440×1250 and 390×844 covered the six sections and responsive sidebar without horizontal
+overflow or page errors; this was not a formal WCAG/screen-reader audit.
+[Setup](README.md#streamlit-interface)
 
 ## Next tasks
 
@@ -148,9 +188,12 @@ interactive courtroom workflow are not implemented. [Setup](README.md#streamlit-
    templates are intentionally blank.
 2. Independent semantic review of evidence trace support and live-model compliance with profiles,
    limits and label rules; offline deterministic checks cannot establish semantic truth.
-3. Proposed TRB-18–TRB-21 and TRB-24 work: interactive courtroom, research dashboard, deployment
-   safeguards, accessibility/responsive presentation, and a committed baseline/model revision
-   pinning workflow for reproducible live runs.
+3. Live verification with an authorized provider: live confirmation end-to-end behavior,
+   provider usage/latency, failed live-run UX and real batch limits.
+4. Remaining proposed work: manual per-draft approve/reject editing, automated accessibility
+   audit/screen-reader testing, authentication/allow-list, per-user rate/cost limiting, cloud
+   secret-store setup and a committed baseline/model revision pinning workflow.
 
-See [requirements traceability](docs/requirements-traceability.md) and
-[Turn 02 development log](docs/development/turn-02.md) for status and remaining gaps.
+See [requirements traceability](docs/requirements-traceability.md),
+[Turn 04 development log](docs/development/turn-04.md) and
+[Turn 04 verification](docs/verification/turn-04.md) for status and remaining gaps.

@@ -10,6 +10,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from . import prompts
 from .audit import TrialAudit, provider_name
+from .safeguards import ExecutionLimits, MAX_BOUNDED_RETRIES
 from .llm import (
     LLMError,
     extract_json,
@@ -37,6 +38,10 @@ class PipelineError(RuntimeError):
 def _validate_retry_count(max_retries: int) -> None:
     if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0:
         raise ValueError("max_retries must be an integer >= 0.")
+    if max_retries > MAX_BOUNDED_RETRIES:
+        raise ValueError(
+            f"max_retries must be bounded to <= {MAX_BOUNDED_RETRIES}."
+        )
 
 
 def _error_category(exc: BaseException) -> str:
@@ -169,11 +174,13 @@ def call_with_validation(
         provider_exc: Optional[BaseException] = None
         raw = None
         try:
+            if audit is not None:
+                audit.reserve_model_call()
             raw = invoke_client(
                 client, route, system_visible, current_user,
                 temperature=temperature, observer=observer,
             )
-        except Exception as exc:  # provider/transport failure
+        except Exception as exc:  # provider/transport/budget failure
             provider_exc = exc
 
         ended_mono = time.monotonic()
@@ -182,6 +189,8 @@ def call_with_validation(
 
         if provider_exc is not None:
             category = _error_category(provider_exc)
+            retryable = bool(getattr(provider_exc, "retryable", True))
+            retry_scheduled = has_more and retryable
             attempt = _attempt_base(attempt_no, stage=stage, agent=agent, trial=trial,
                                     timestamp=started_at)
             attempt.update({
@@ -192,7 +201,7 @@ def call_with_validation(
                 "warnings": [],
                 "error_category": category,
                 "validation_outcome": "provider_error",
-                "retry_status": "retry_scheduled" if has_more else "exhausted",
+                "retry_status": "retry_scheduled" if retry_scheduled else "exhausted",
             })
             if call_id is not None:
                 attempt["call_id"] = call_id
@@ -215,7 +224,7 @@ def call_with_validation(
                     output_text=None, observer=observer, parent_call_id=parent_call_id,
                     review_call_ids=[],
                 )
-            if has_more:
+            if retry_scheduled:
                 continue
             break
 
@@ -553,15 +562,18 @@ def run_case(
     judge_temperature: Optional[float] = None,
     on_event=None,
     pricing: Optional[dict] = None,
+    limits: Optional[ExecutionLimits] = None,
 ) -> dict:
     _validate_retry_count(max_retries)
+    limits = limits or ExecutionLimits.from_env()
+    effective_retries = min(max_retries, limits.max_retries)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     start_mono = time.monotonic()
     audit = TrialAudit(
         out_dir, on_event=on_event, adv_client=adv_client, judge_client=judge_client,
-        seed=seed, pricing=pricing,
+        seed=seed, pricing=pricing, limits=limits,
     )
     trial_id = audit.trial_id
     audit.emit_event("trial_started", stage="trial", seed=seed, shuffle=bool(shuffle))
@@ -574,7 +586,7 @@ def run_case(
     try:
         adv = run_advocates(
             adv_client,
-            max_retries=max_retries,
+            max_retries=effective_retries,
             temperature=adv_temperature,
             out_dir=out_dir,
             trial_id=out_dir.name,
@@ -586,7 +598,7 @@ def run_case(
             judge_client,
             adv,
             order,
-            max_retries=max_retries,
+            max_retries=effective_retries,
             temperature=judge_temperature,
             review_pack=True,
             trial_id=out_dir.name,
@@ -642,6 +654,14 @@ def run_case(
     except Exception as exc:
         duration_ms = (time.monotonic() - start_mono) * 1000.0
         category = _error_category(exc)
+        if audit.call_budget.used >= limits.max_model_calls:
+            recorded = audit.last_error_category()
+            if recorded == "call_limit_exceeded":
+                category = recorded
+        if category == "pipeline_error":
+            recorded = audit.last_error_category()
+            if recorded:
+                category = recorded
         try:
             audit.finalize("failed", results=None, total_duration_ms=duration_ms,
                            error_category=category)

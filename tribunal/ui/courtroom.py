@@ -1,0 +1,353 @@
+"""Live Courtroom: explicit execution controls and real lifecycle progress."""
+from __future__ import annotations
+
+from typing import Optional
+
+import streamlit as st
+
+from ..facts import CASE_ID
+from ..profiles import ADVOCATES, JUDGES
+from ..safeguards import MAX_BOUNDED_RETRIES, MIN_STANDARD_MODEL_CALLS
+from . import components
+from .components import empty_state, esc
+from .state import (
+    PROVIDER_LIVE,
+    PROVIDER_MOCK,
+    current_limits,
+    mode_label,
+    parse_session_json,
+    request_navigation,
+    session_call_log,
+)
+
+
+def _sync_confirmation() -> None:
+    st.session_state.live_confirmed = bool(st.session_state.get("confirm_live"))
+
+
+def _go(page: str) -> None:
+    request_navigation(page)
+
+
+def _agent_status(key: str, events: list[dict], final_status: str) -> str:
+    status = "Waiting"
+    for event in events:
+        if not isinstance(event, dict) or event.get("agent") != key:
+            continue
+        name = event.get("event")
+        if name == "agent_started":
+            status = "Generating"
+        elif name == "retry_started":
+            status = "Revising"
+        elif name == "generation_completed":
+            status = "Validating"
+        elif name == "validation_completed":
+            if event.get("error_count"):
+                status = "Revising"
+            else:
+                status = "Under review"
+        elif name == "review_started":
+            status = "Under review"
+        elif name == "review_completed":
+            if status not in ("Completed", "Failed"):
+                status = "Under review"
+        elif name == "agent_completed":
+            status = "Completed" if event.get("ok") else "Failed"
+    if final_status == "completed" and status == "Waiting":
+        # Defensive fallback for compatible artifacts without recorded events.
+        return "Completed"
+    return status
+
+
+def _status_tone(status: str) -> str:
+    return {
+        "Completed": "success",
+        "Failed": "danger",
+        "Generating": "gold",
+        "Validating": "gold",
+        "Under review": "defense",
+        "Revising": "warning",
+        "Waiting": "neutral",
+    }.get(status, "neutral")
+
+
+def _agent_details(key: str, stage: str, events: list[dict], call_log: list[dict],
+                   metrics: Optional[dict], records: dict) -> dict:
+    agent_calls = [c for c in call_log if c.get("agent") == key]
+    generation_calls = [c for c in agent_calls if c.get("stage") == stage]
+    review_calls = [c for c in agent_calls if c.get("stage") == "pack_review"]
+    record = records.get(key) if isinstance(records, dict) else None
+    attempts = None
+    if isinstance(record, dict) and isinstance(record.get("attempts"), list):
+        attempts = len(record["attempts"])
+    elif generation_calls:
+        attempts = len(generation_calls)
+    latest = generation_calls[-1] if generation_calls else {}
+    review_status = "not recorded"
+    if isinstance(record, dict):
+        rec_attempts = record.get("attempts") if isinstance(record.get("attempts"), list) else []
+        if rec_attempts and isinstance(rec_attempts[-1], dict):
+            review = rec_attempts[-1].get("pack_review")
+            if isinstance(review, dict):
+                review_status = "passed" if review.get("ok") else "failed"
+            elif review_calls:
+                review_status = "passed" if all(c.get("review_outcome") == "passed" for c in review_calls) else "failed"
+    elif review_calls:
+        review_status = "passed" if all(c.get("review_outcome") == "passed" for c in review_calls) else "failed"
+    review_events = [
+        e for e in events
+        if isinstance(e, dict) and e.get("agent") == key and e.get("event") == "review_completed"
+    ]
+    if review_events and review_status == "not recorded":
+        review_status = "passed" if review_events[-1].get("review_ok") else "failed"
+    duration = None
+    if isinstance(metrics, dict):
+        per = metrics.get("per_agent") if isinstance(metrics.get("per_agent"), dict) else {}
+        slot = per.get(key) if isinstance(per.get(key), dict) else {}
+        if isinstance(slot.get("duration_ms"), (int, float)):
+            duration = float(slot["duration_ms"])
+    if duration is None and agent_calls:
+        duration = sum(float(c.get("duration_ms") or 0.0) for c in agent_calls)
+    validation = latest.get("validation_outcome") if isinstance(latest, dict) else None
+    if not validation and isinstance(record, dict):
+        validation = "validated" if record.get("ok") else "failed"
+    return {
+        "attempts": attempts,
+        "review": review_status,
+        "duration_ms": duration,
+        "validation": validation,
+        "calls": len(agent_calls),
+        "stage": stage,
+    }
+
+
+def _render_agent_card(key: str, name: str, role: str, side_tone: str,
+                       status: str, details: dict) -> None:
+    with st.container(border=True):
+        st.markdown(f"**{esc(name)}**")
+        st.caption(role)
+        components.badge(status, _status_tone(status))
+        attempts = details["attempts"]
+        duration = details["duration_ms"]
+        st.caption(
+            f"Stage: {details['stage']} · Attempts: {attempts if attempts is not None else '—'} · "
+            f"Review: {details['review']}"
+        )
+        st.caption(
+            f"Validation: {details['validation'] or '—'} · Duration: "
+            f"{f'{duration:.2f} ms' if isinstance(duration, (int, float)) else '—'} · "
+            f"Recorded calls: {details['calls']}"
+        )
+
+
+def render_courtroom() -> None:
+    state = st.session_state
+    components.eyebrow("Live execution")
+    st.header("Live Courtroom")
+    st.caption(
+        "Execution happens only when the operator activates a run button on this page. "
+        "Navigation and reruns never start a trial or duplicate an existing one."
+    )
+
+    limits, limit_error = current_limits()
+    if limit_error:
+        st.error(f"Server-side execution limits are invalid: {limit_error}")
+    limits_text = (
+        f"Standard trial minimum: {MIN_STANDARD_MODEL_CALLS} model calls (4 advocates + 3 judges, "
+        "each with an assignment review) before retries. "
+        f"Server caps: {limits.max_model_calls if limits else 'unavailable'} calls and "
+        f"{limits.max_retries if limits else 'unavailable'} bounded retries "
+        f"(hard retry bound {MAX_BOUNDED_RETRIES})."
+    )
+    st.info(limits_text)
+
+    status = state.get("trial_status", "idle")
+    running = status == "running" or bool(state.get("_trial_in_progress"))
+
+    st.subheader("Execution mode")
+    st.radio(
+        "Choose provider",
+        [PROVIDER_MOCK, PROVIDER_LIVE],
+        key="provider_choice",
+        horizontal=True,
+    )
+    is_live = state.get("provider_choice") == PROVIDER_LIVE
+    st.caption(
+        "Offline mock demonstration: deterministic simulated mock outputs; no network or "
+        "credentials. Live provider: uses server-configured provider settings and may incur cost."
+    )
+    if is_live:
+        st.warning(
+            "Live provider selected. No live request is sent until you explicitly confirm below "
+            "and press the enabled live run button. Credentials are never displayed in the browser."
+        )
+
+    st.checkbox(
+        "I confirm I want this session to send live provider calls for a full Tribunal trial "
+        "(at least 14 calls before retries, subject to server caps).",
+        key="confirm_live",
+        on_change=_sync_confirmation,
+        disabled=not is_live or running,
+    )
+    confirmed = bool(state.get("live_confirmed")) and bool(state.get("confirm_live"))
+    if not is_live and state.get("live_confirmed"):
+        st.caption("Live confirmation is inactive while the offline mock demonstration is selected.")
+
+    cols = st.columns(2)
+    with cols[0]:
+        mock_clicked = st.button(
+            "Run offline mock demonstration",
+            key="run_mock",
+            disabled=running,
+            width="stretch",
+        )
+    with cols[1]:
+        live_clicked = st.button(
+            "Run live Tribunal",
+            key="run_live",
+            type="primary",
+            disabled=(not is_live or not confirmed or running),
+            width="stretch",
+        )
+
+    if mock_clicked and not running:
+        from .state import execute_trial
+        execute_trial("mock", confirmed=False)
+        st.rerun()
+    elif live_clicked and not running:
+        from .state import execute_trial
+        execute_trial("openai", confirmed=confirmed)
+        st.rerun()
+
+    if state.get("error"):
+        st.error(state["error"])
+        category = state.get("error_category")
+        if category:
+            st.caption(f"Sanitized failure category: {category}. No completed report or results were published.")
+        if state.get("audit_bundle"):
+            st.download_button(
+                "Download failed-run audit bundle (ZIP)",
+                data=state["audit_bundle"],
+                file_name=f"{CASE_ID}-failed-audit.zip",
+                mime="application/zip",
+                key="courtroom_failed_audit",
+            )
+        st.caption(
+            "Failed or incomplete runs retain only available sanitized audit artifacts and partial "
+            "role records. A failed live run is never silently replaced by mock output."
+        )
+
+    if status == "completed" and isinstance(state.get("result"), dict):
+        mode = state.get("result_mode")
+        if mode == "mock":
+            st.warning(
+                "Offline mock demonstration completed — these arguments and rulings are simulated "
+                "deterministic mock output, not live model output."
+            )
+        else:
+            st.success("Live Tribunal completed. Each judge's verdict is reported separately.")
+        st.caption(
+            f"Trial {state.get('trial_id')} · mode: {mode_label(mode)} · "
+            f"reviewed: {bool(state['result'].get('reviewed'))} · "
+            f"{len(state['result'].get('advocates', {}))} advocates · "
+            f"{len(state['result'].get('judges', {}))} judges."
+        )
+        nav_cols = st.columns(2)
+        with nav_cols[0]:
+            st.button("Inspect arguments", key="courtroom_view_arguments",
+                      on_click=_go, args=("Arguments",), width="stretch")
+        with nav_cols[1]:
+            st.button("Inspect judicial chamber", key="courtroom_view_chamber",
+                      on_click=_go, args=("Judicial Chamber",), width="stretch")
+    elif status == "failed":
+        st.caption(
+            "Trial failed. No aggregate results or report were published. Partial sanitized "
+            "evidence is available in the Audit Inspector and via the bundle above."
+        )
+
+    events = state.get("events") if isinstance(state.get("events"), list) else []
+    metrics = parse_session_json("metrics.json")
+    call_log = session_call_log()
+    advocates_records, judges_records = (None, None)
+    from .state import session_role_records
+    advocates_records, judges_records = session_role_records()
+
+    # Real completed-stage progress only: count agent_completed ok events by stage.
+    completed_adv = set()
+    completed_judges = set()
+    for event in events:
+        if not isinstance(event, dict) or event.get("event") != "agent_completed" or not event.get("ok"):
+            continue
+        if event.get("stage") == "advocate" and event.get("agent") in ADVOCATES:
+            completed_adv.add(event["agent"])
+        elif event.get("stage") == "judge" and event.get("agent") in JUDGES:
+            completed_judges.add(event["agent"])
+    if events or status != "idle":
+        total_completed = len(completed_adv) + len(completed_judges)
+        st.progress(total_completed / 7.0 if total_completed <= 7 else 1.0)
+        st.caption(
+            f"Completed stages: {len(completed_adv)}/4 advocates · "
+            f"{len(completed_judges)}/3 judges. Progress counts only completed, reviewed stages."
+        )
+
+    st.subheader("Advocates")
+    adv_cols = st.columns(2)
+    for i, (key, profile) in enumerate(ADVOCATES.items()):
+        agent_status = _agent_status(key, events, status)
+        details = _agent_details(key, "advocate", events, call_log, metrics, advocates_records or {})
+        role = f"{profile['side']} · speaks for {profile['speaks_for']}"
+        with adv_cols[i % 2]:
+            _render_agent_card(
+                key, profile["name"], role,
+                "defense" if profile["side"] == "Defense" else "prosecution",
+                agent_status, details,
+            )
+
+    st.subheader("Judiciary")
+    st.caption(
+        "Judges wait until all four advocates pass structural validation and assignment "
+        "review. Each judge sees the shared record and all four arguments in recorded order, "
+        "never another judge's ruling."
+    )
+    judge_cols = st.columns(3)
+    for i, (key, profile) in enumerate(JUDGES.items()):
+        agent_status = _agent_status(key, events, status)
+        details = _agent_details(key, "judge", events, call_log, metrics, judges_records or {})
+        role = f"{profile['name']} · {profile['title']} ({profile['based_on']})"
+        with judge_cols[i]:
+            _render_agent_card(key, role, "Independent lens", "gold", agent_status, details)
+
+    if events:
+        with st.expander("Actual execution event log & call metadata", expanded=False):
+            st.caption(
+                "Captured from pipeline on_event callbacks and the sanitized call log. "
+                "Events reflect actual lifecycle transitions only."
+            )
+            rows = []
+            for event in events:
+                if not isinstance(event, dict):
+                    continue
+                rows.append({
+                    "timestamp": event.get("timestamp"),
+                    "event": event.get("event"),
+                    "stage": event.get("stage"),
+                    "agent": event.get("agent"),
+                    "attempt": event.get("attempt"),
+                    "detail": ", ".join(
+                        f"{k}={v}" for k, v in event.items()
+                        if k not in ("event", "trial_id", "timestamp", "stage", "agent", "attempt")
+                        and v is not None
+                    ),
+                })
+            st.dataframe(rows, width="stretch", hide_index=True)
+            if call_log:
+                st.caption(
+                    f"{len(call_log)} sanitized call log record(s) recorded. Full details and "
+                    "prompt context are in the Audit Inspector."
+                )
+    elif status == "idle":
+        empty_state(
+            "Courtroom is waiting",
+            "No trial has been executed in this session. Use the offline mock demonstration "
+            "or configure and explicitly confirm a live provider run above.",
+        )

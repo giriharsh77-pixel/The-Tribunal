@@ -15,6 +15,46 @@ EXTRA=${EXTRA:-}
 GRADER=()
 if [ -n "${GRADER_MODEL:-}" ]; then GRADER=(--grader-model "$GRADER_MODEL"); fi
 
+# SAFETY GUARD (Turn 04): never fall back to the CLI's default live provider.
+# Batch execution requires an explicit provider in EXTRA, and live batches
+# additionally require ALLOW_LIVE=1. No model call happens before this guard.
+PROVIDER=""
+if [ -n "$EXTRA" ]; then
+  # Intentional word splitting: EXTRA is a space-separated CLI argument string.
+  set -- $EXTRA
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --provider)
+        if [ $# -lt 2 ]; then
+          echo "SAFETY: --provider requires a value (mock or openai)." >&2
+          exit 2
+        fi
+        PROVIDER=$2
+        shift
+        ;;
+      --provider=*)
+        PROVIDER=${1#*=}
+        ;;
+    esac
+    shift
+  done
+fi
+if [ -z "$PROVIDER" ]; then
+  echo "SAFETY: explicit --provider required in EXTRA (use EXTRA=\"--provider mock\" for an offline batch)." >&2
+  exit 2
+fi
+if [ "$PROVIDER" != "mock" ] && [ "$PROVIDER" != "openai" ]; then
+  echo "SAFETY: unsupported provider '$PROVIDER' (expected mock or openai)." >&2
+  exit 2
+fi
+if [ "$PROVIDER" = "openai" ]; then
+  if [ "${ALLOW_LIVE:-0}" != "1" ]; then
+    echo "SAFETY: live batch execution requires explicit ALLOW_LIVE=1 and EXTRA=\"--provider openai\". No requests were sent." >&2
+    exit 2
+  fi
+  echo "WARNING: live batch execution enabled by ALLOW_LIVE=1; this will spend provider calls." >&2
+fi
+
 echo "== 1/6 Full runs (advocates -> judges), $N_RUNS independent runs, shuffled order =="
 python -m tribunal run --repeat "$N_RUNS" --shuffle --out "$OUT" $EXTRA
 

@@ -1,13 +1,22 @@
 # Tribunal - Jon Snow case (TRB-JS-001)
 
-A multi-agent pipeline: 4 advocates argue independently, then 3 judges rule independently.
-Verdicts are **never merged**. Standard library only: nothing to install (`pytest` only for tests).
+A multi-agent tribunal: 4 advocates argue independently, then 3 judges rule independently.
+Verdicts are **never merged**. The Python runtime and CLI use the standard library only
+(`pytest` for tests); the optional Streamlit interface requires the pinned dependencies in
+`requirements.txt` (`streamlit==1.64.0`, `plotly==6.5.0`).
 
 ```
 charge sheet -> Jon / Tyrion / Daenerys / Grey Worm   (4 separate calls)
              -> Judge A Kant / B Mill / C Arendt       (3 separate calls, each sees all 4 arguments)
-             -> results.json + report.md               (verdicts side by side, no overall verdict)
+             -> results.json + report.md + audit bundle (verdicts side by side, no overall verdict)
 ```
+
+The Streamlit app (`python -m streamlit run streamlit_app.py`) presents the case as six
+sections — **Case Dossier, Live Courtroom, Arguments, Judicial Chamber, Research Lab, Audit
+Inspector** — with an explicit offline mock demonstration, live-provider confirmation and
+server-side call limits, interactive evidence references, separate judicial panels, a read-only
+Plotly research dashboard and downloadable audit evidence. Opening or navigating the UI makes
+no model calls.
 
 ## 0. Setup
 
@@ -18,6 +27,9 @@ export TRIBUNAL_BASE_URL="<OpenAI-compatible base url, usually ends in /v1>"
 export TRIBUNAL_API_KEY="<key>"
 export TRIBUNAL_MODEL="<model id>"
 ```
+For the web interface only, install the pinned dependencies:
+`python -m pip install -r requirements.txt` (the CLI/tests still work without Streamlit or
+Plotly installed).
 Alternatively, copy `.env.example` to `.env` and fill in the three values. The CLI loads `.env`
 from the current working directory; explicitly exported environment variables take precedence.
 
@@ -41,13 +53,22 @@ thinking and visible output for supported Gemini models. These settings can also
 `--max-tokens 8192 --reasoning-effort low` to a CLI command. Reasoning effort is only sent when
 configured; leave it unset for providers that do not support it.
 
-Free dry run of everything, no API: add `--provider mock` to any command, or `EXTRA="--provider mock"`.
-Tests: `pip install pytest && pytest tests/`.
+Free dry run of everything, no API: add `--provider mock` to any command, or
+`EXTRA="--provider mock"`. Tests: `pip install pytest && pytest tests/`.
+`scripts/run_all.sh` now requires an explicit provider in `EXTRA`; live batch execution also
+requires `ALLOW_LIVE=1`, otherwise it exits 2 before starting Python. Case execution enforces
+bounded retries and server-side model-call caps (`TRIBUNAL_MAX_RETRIES`, default 2, max 5;
+`TRIBUNAL_MAX_MODEL_CALLS`, default 60, max 500).
 
 ## 1. One command for everything
 
 ```bash
-OUT=runs/exp1 N_RUNS=5 REPS=10 GRADER_MODEL=<stronger-model-id> ./scripts/run_all.sh
+# Offline dry run of all six steps (explicit mock provider):
+OUT=runs/exp1 N_RUNS=5 REPS=10 EXTRA="--provider mock" ./scripts/run_all.sh
+
+# Intentionally live batch run (spends provider calls):
+ALLOW_LIVE=1 OUT=runs/exp1 N_RUNS=5 REPS=10 GRADER_MODEL=<stronger-model-id> \
+  EXTRA="--provider openai" ./scripts/run_all.sh
 ```
 
 ## 2. Step by step
@@ -146,23 +167,61 @@ tribunal/evals.py         persona fidelity and fact discipline (LLM-graded + pro
 tribunal/provenance.py    schema-v2 provenance, prompt hashes, safe config snapshots
 tribunal/report.py        markdown reports (case, experiments, legacy labels)
 tribunal/cli.py           command line
-scripts/run_all.sh        runs everything
+tribunal/safeguards.py    execution limits, bounded retries, call budget, live-confirmation guard
+tribunal/ui/              six-section Streamlit UI: theme, components, state, dossier, courtroom,
+                          arguments, chamber, research (Plotly dashboard), audit_inspector
+scripts/run_all.sh        runs everything (requires explicit provider; ALLOW_LIVE=1 for live)
+.streamlit/config.toml    dark palette and disabled usage-stat gathering (secrets stay ignored)
+requirements.txt          pinned Streamlit 1.64.0 and Plotly 6.5.0 for the optional web UI
 tests/test_pipeline.py    baseline pytest suite (mock model)
 tests/test_turn02_regressions.py  Turn 02 correctness regressions
 tests/test_turn03_runtime_audit.py  Turn 03 runtime audit bundle regressions
 tests/test_turn03_isolation_evidence.py  Turn 03 isolation/evidence regressions
+tests/test_turn04_safeguards_ui.py  Turn 04 safeguards, labels and figure helpers
+tests/test_turn04_app.py  Turn 04 AppTest coverage of the six-section UI
 docs/runtime-audit.md     artifact schemas, execution flow, limits and verification commands
+docs/verification/turn-04.md  Turn 04 commands, results, browser checks and limitations
 ```
 
 ## Streamlit interface
 
 Install with `python -m pip install -r requirements.txt` and start the app with
-`python -m streamlit run streamlit_app.py`. Select **Run live tribunal** to use the
-configured provider. If that run fails, **Use mock fallback** becomes available.
-The fallback requires a separate click and labels its results as simulated.
-The session preserves a sanitized audit ZIP bundle and offers it as **Download audit bundle
-(ZIP)** alongside the report and JSON audit trail before you leave the browser session.
+`python -m streamlit run streamlit_app.py` (offline demonstration is available without any
+provider configuration). The dark, serif-headed UI has six sections in the sidebar:
 
-For Streamlit Community Cloud, select this repository and `streamlit_app.py` as
-the entry point. Configure the same top-level `TRIBUNAL_*` settings described above
-in the app's Secrets settings using TOML syntax.
+- **Case Dossier** — case ID, defendant, deceased, exact charge-sheet question, moral/political
+  scope, decision-time rule, expandable F1–F8 facts, six open questions, seven participants and
+  three frameworks/books, plus actions to explore evidence, run the offline mock demonstration
+  or configure a live Tribunal.
+- **Live Courtroom** — four advocate cards and three judge cards driven by real pipeline
+  events, showing stage/attempt/review/validation/duration details and sanitized errors. Judges
+  wait for all four advocates to pass their reviews. The offline mock button is clearly labelled.
+  A live run requires selecting **Live provider**, reading the displayed minimum 14 model calls
+  before retries and server caps, and checking an explicit confirmation; nothing is sent before
+  that. Failed runs expose sanitized audit evidence and never silently fall back to mock output.
+- **Arguments** — defense (Jon, Tyrion) vs prosecution (Daenerys, Grey Worm): position, three
+  points, evidence references that open the agreed fact card, strongest opposing argument,
+  response, doubt, closing and actual word count, with an optional comparison view.
+- **Judicial Chamber** — three separate independent panels (Kant / Mill / Arendt) with verdict,
+  principle, reasons, citations, objection, answer, doubt and sources. No merged verdict,
+  majority, winner or consensus is shown.
+- **Research Lab** — read-only Plotly dashboard over compatible saved schema-v2 artifacts
+  (stability, order effect, ablation, persona fidelity, fact discipline, performance) with
+  explicit missing/legacy/unreviewed labels. An explicit button generates a clearly labelled
+  synthetic mock demonstration in a temporary directory; it makes no live calls and never
+  mutates saved runs. Opening the page launches no experiments.
+- **Audit Inspector** — eight tabs covering overview, sanitized context prompts/hashes, a
+  searchable call log, ISO-01–ISO-09 isolation checks and limits, F1–F8 evidence explorer,
+  validation/retries, manifest and downloads for genuinely available artifacts (ZIP, report,
+  results, context, call log, evidence trace, isolation report, metrics, manifest). Downloads
+  survive navigation and reruns within the browser session.
+
+Session state is per-browser-session; **Start new trial** clears only session state without
+touching historical `runs/`. Never commit `.streamlit/secrets.toml`, `.env` or credentials.
+
+For Streamlit Community Cloud, select this repository and `streamlit_app.py` as the entry
+point and configure `TRIBUNAL_*` settings in the app's Secrets settings using TOML syntax.
+Public-deployment authentication, per-user rate limiting/cost caps and cloud secret-store
+verification are **not** implemented; do not expose a live-key deployment publicly without
+adding them. See [docs/verification/turn-04.md](docs/verification/turn-04.md) for Turn 04
+verification evidence, browser checks and remaining limitations.

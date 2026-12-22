@@ -38,6 +38,7 @@ from .audit_bundle import (
 from .facts import CASE_ID, render_charge_sheet
 from .llm import sanitize_value, sanitize_visible_text
 from .profiles import ADVOCATES, JUDGES
+from .safeguards import CallBudget, ExecutionLimits
 from .provenance import (
     SCHEMA_VERSION,
     client_snapshot,
@@ -205,13 +206,16 @@ class TrialAudit:
 
     def __init__(self, out_dir: Path, *, trial_id: Optional[str] = None,
                  on_event=None, adv_client=None, judge_client=None,
-                 seed: Optional[int] = None, pricing: Optional[dict] = None):
+                 seed: Optional[int] = None, pricing: Optional[dict] = None,
+                 limits: Optional[ExecutionLimits] = None):
         self.out_dir = Path(out_dir)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.trial_id = trial_id or generate_trial_id()
         self.on_event = on_event
         self.seed = seed
         self.pricing = pricing
+        self.limits = limits or ExecutionLimits()
+        self.call_budget = CallBudget(self.limits.max_model_calls)
         self.adv_client = adv_client
         self.judge_client = judge_client
         self.advocate_order: Optional[List[str]] = None
@@ -229,6 +233,16 @@ class TrialAudit:
     # -- core incremental capture ------------------------------------------------
     def new_call_id(self) -> str:
         return generate_call_id()
+
+    def reserve_model_call(self) -> int:
+        return self.call_budget.reserve()
+
+    def last_error_category(self) -> Optional[str]:
+        records = self._call_records_from_disk()
+        for record in reversed(records):
+            if isinstance(record, dict) and record.get("error_category"):
+                return str(record["error_category"])
+        return None
 
     def new_observer(self) -> CallObserver:
         return CallObserver()
@@ -395,6 +409,8 @@ class TrialAudit:
             trial_id=self.trial_id,
             pricing=pricing if pricing is not None else self.pricing,
         )
+        metrics["execution_limits"] = self.limits.snapshot()
+        metrics["model_calls_reserved"] = self.call_budget.used
         _write_json(self.out_dir / ISOLATION_FILENAME, isolation)
         _write_json(self.out_dir / EVIDENCE_FILENAME, trace)
         _write_json(self.out_dir / METRICS_FILENAME, metrics)
@@ -422,6 +438,8 @@ class TrialAudit:
             "seed": (results.get("seed") if isinstance(results, dict) else self.seed),
             "advocate_order_shown_to_judges": order or list(ADVOCATES),
             "reviewed": bool(results.get("reviewed")) if isinstance(results, dict) else False,
+            "execution_limits": self.limits.snapshot(),
+            "model_calls_reserved": self.call_budget.used,
             "metrics_summary": {
                 "counts": metrics.get("counts"),
                 "total_duration_ms": metrics.get("total_duration_ms"),
