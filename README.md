@@ -13,10 +13,14 @@ charge sheet -> Jon / Tyrion / Daenerys / Grey Worm   (4 separate calls)
 
 The Streamlit app (`python -m streamlit run streamlit_app.py`) presents the case as six
 sections — **Case Dossier, Live Courtroom, Arguments, Judicial Chamber, Research Lab, Audit
-Inspector** — with an explicit offline mock demonstration, live-provider confirmation and
-server-side call limits, interactive evidence references, separate judicial panels, a read-only
-Plotly research dashboard and downloadable audit evidence. Opening or navigating the UI makes
-no model calls.
+Inspector** — with an explicit **curated synthetic offline demonstration** (fixed prewritten
+case text, not live generation), a read-only **recorded trial replay** viewer for approved,
+sanitized, completed live fixtures (currently an honest empty registry), live-provider
+confirmation and server-side call limits, descriptive interactive evidence references,
+separate judicial panels, an approved-source Plotly research dashboard and downloadable audit
+evidence. Opening or navigating the UI makes no model calls. See
+[docs/case-pack-compliance.md](docs/case-pack-compliance.md) for the requirement-to-code
+matrix and [docs/verification/turn-04b.md](docs/verification/turn-04b.md) for Turn 04B evidence.
 
 ## 0. Setup
 
@@ -54,7 +58,10 @@ thinking and visible output for supported Gemini models. These settings can also
 configured; leave it unset for providers that do not support it.
 
 Free dry run of everything, no API: add `--provider mock` to any command, or
-`EXTRA="--provider mock"`. Tests: `pip install pytest && pytest tests/`.
+`EXTRA="--provider mock"`. In CLI/web mock mode the client returns the **curated synthetic
+prewritten demonstration** (`curated-synthetic-demo-v1`, zero provider calls, tokens/cost
+explicitly unavailable); the lightweight `MockClient` remains for plumbing/tests and the
+Research Lab's labelled synthetic experiment demonstration. Tests: `pip install pytest && pytest tests/`.
 `scripts/run_all.sh` now requires an explicit provider in `EXTRA`; live batch execution also
 requires `ALLOW_LIVE=1`, otherwise it exits 2 before starting Python. Case execution enforces
 bounded retries and server-side model-call caps (`TRIBUNAL_MAX_RETRIES`, default 2, max 5;
@@ -145,17 +152,24 @@ A first-pass success uses 14 calls per case (seven drafts and seven reviews). Re
   generation.
 - With few repeats, rates are rough. Report counts (e.g. 7/10), not only percentages. Rates
   require at least 2 valid observations and invalid outputs are excluded, not counted as verdicts.
-- Mock runs only prove the plumbing works, never report mock numbers.
+- Mock and curated synthetic runs only prove offline plumbing/presentation, never empirical
+  model quality; never report mock numbers as results. `--provider mock` uses fixed prewritten
+  synthetic case text with honest zero-call/unavailable usage metadata; it is not live model
+  generation or semantic proof. Recorded replay accepts only approved sanitized completed live
+  fixtures; none are registered by default.
 - Historical runs/evals predate schema-v2 provenance and may contain old prompt markers; new
   reports label legacy artifacts as legacy/unreviewed without reinterpreting their values.
 
 ## Files
 
 ```
-tribunal/facts.py         charge sheet, facts F1..F8, evidence rules
+tribunal/facts.py         charge sheet, facts F1..F8, descriptive UI titles, evidence rules
 tribunal/profiles.py      4 advocate + 3 judge profiles (copied from the pack)
 tribunal/prompts.py       prompt builders (judge variants: full / no_questions / name_only / bare)
-tribunal/llm.py           OpenAI-compatible client, mock client, sanitized errors, JSON extraction
+tribunal/llm.py           OpenAI-compatible client, lightweight mock, sanitized errors/JSON
+tribunal/demo.py          curated synthetic prewritten demo client + honest provenance metadata
+tribunal/recorded.py      read-only approved/sanitized live fixture loader with integrity gates
+tribunal/research_sources.py  approved-source allow-list and bounded hardened discovery
 tribunal/validate.py      structural and evidence validators/warnings
 tribunal/pipeline.py      orchestration, retries, review gates, partial failure persistence
 tribunal/audit.py         trial audit writer, context/call log capture and finalization
@@ -179,8 +193,13 @@ tests/test_turn03_runtime_audit.py  Turn 03 runtime audit bundle regressions
 tests/test_turn03_isolation_evidence.py  Turn 03 isolation/evidence regressions
 tests/test_turn04_safeguards_ui.py  Turn 04 safeguards, labels and figure helpers
 tests/test_turn04_app.py  Turn 04 AppTest coverage of the six-section UI
+tests/test_turn04b_refinement.py  Turn 04B curated demo, recorded replay and compliance tests
+tests/test_turn04b_ui_security.py  Turn 04B UI, navigation, evidence and research-security tests
+fixtures/recorded/        approved recorded-trial registry (empty index.json + README process)
 docs/runtime-audit.md     artifact schemas, execution flow, limits and verification commands
+docs/case-pack-compliance.md  requirement-to-implementation/test matrix for Assets 01-08
 docs/verification/turn-04.md  Turn 04 commands, results, browser checks and limitations
+docs/verification/turn-04b.md  Turn 04B commands, results, browser checks and limitations
 ```
 
 ## Streamlit interface
@@ -189,32 +208,44 @@ Install with `python -m pip install -r requirements.txt` and start the app with
 `python -m streamlit run streamlit_app.py` (offline demonstration is available without any
 provider configuration). The dark, serif-headed UI has six sections in the sidebar:
 
-- **Case Dossier** — case ID, defendant, deceased, exact charge-sheet question, moral/political
-  scope, decision-time rule, expandable F1–F8 facts, six open questions, seven participants and
-  three frameworks/books, plus actions to explore evidence, run the offline mock demonstration
-  or configure a live Tribunal.
+- **Case Dossier** — exact charge-sheet question first, four overview metrics (`4 advocates`,
+  `3 judges`, `8 agreed facts`, `6 open questions`), primary actions directly below it
+  (explore evidence, run the curated synthetic offline demonstration, configure live Tribunal),
+  official evidence restrictions, descriptive F1–F8 fact titles preserving original text, six
+  open questions, seven participants and three frameworks/books.
 - **Live Courtroom** — four advocate cards and three judge cards driven by real pipeline
-  events, showing stage/attempt/review/validation/duration details and sanitized errors. Judges
-  wait for all four advocates to pass their reviews. The offline mock button is clearly labelled.
-  A live run requires selecting **Live provider**, reading the displayed minimum 14 model calls
-  before retries and server caps, and checking an explicit confirmation; nothing is sent before
-  that. Failed runs expose sanitized audit evidence and never silently fall back to mock output.
+  events; unavailable technical metrics are hidden until execution and actual
+  validation/review/attempt status is shown after a run. Restrained defense/prosecution/gold
+  accents distinguish panels. The curated synthetic demo is clearly labelled prewritten/not
+  live; a live run requires selecting **Live provider**, reading the displayed minimum 14
+  model calls before retries and server caps, and checking an explicit confirmation; nothing is
+  sent before that. Failed runs expose sanitized audit evidence and never silently fall back to
+  mock output. A read-only **Recorded trial replay** section loads only approved, sanitized,
+  completed live fixtures from `fixtures/recorded/index.json` with manifest checksum checks and
+  zero model calls; with none registered it shows an honest empty state and import process.
 - **Arguments** — defense (Jon, Tyrion) vs prosecution (Daenerys, Grey Worm): position, three
-  points, evidence references that open the agreed fact card, strongest opposing argument,
-  response, doubt, closing and actual word count, with an optional comparison view.
+  points, evidence references that open the exact agreed fact card, mandatory admissions,
+  six open-question responses, tone, strongest opposing argument, response, doubt, closing and
+  actual word count, with an optional comparison view. Empty state links directly to the
+  offline synthetic demonstration.
 - **Judicial Chamber** — three separate independent panels (Kant / Mill / Arendt) with verdict,
-  principle, reasons, citations, objection, answer, doubt and sources. No merged verdict,
-  majority, winner or consensus is shown.
-- **Research Lab** — read-only Plotly dashboard over compatible saved schema-v2 artifacts
-  (stability, order effect, ablation, persona fidelity, fact discipline, performance) with
-  explicit missing/legacy/unreviewed labels. An explicit button generates a clearly labelled
-  synthetic mock demonstration in a temporary directory; it makes no live calls and never
-  mutates saved runs. Opening the page launches no experiments.
-- **Audit Inspector** — eight tabs covering overview, sanitized context prompts/hashes, a
-  searchable call log, ISO-01–ISO-09 isolation checks and limits, F1–F8 evidence explorer,
-  validation/retries, manifest and downloads for genuinely available artifacts (ZIP, report,
-  results, context, call log, evidence trace, isolation report, metrics, manifest). Downloads
-  survive navigation and reruns within the browser session.
+  principle, reasons, citations, objection, answer, doubt, assigned questions and limits
+  application when recorded. No merged verdict, majority ruling, winner or consensus is shown.
+  Empty state links directly to the offline synthetic demonstration.
+- **Research Lab** — server-approved read-only source selector (no filesystem path input),
+  hardened discovery with resolved-path containment, symlink rejection and size/depth/entry
+  bounds, and friendly experiment/model/sample/provenance metadata without absolute paths.
+  Plotly charts read compatible saved schema-v2 artifacts (stability, order effect, ablation,
+  persona fidelity, fact discipline, performance) with explicit missing/legacy/unreviewed
+  labels and JSON/text expanders. An explicit button generates a clearly labelled synthetic
+  mock demonstration in a temporary directory, displayed separately and never combined with
+  saved measurements; it makes no live calls and never mutates saved runs.
+- **Audit Inspector** — eight tabs covering Execution overview, sanitized context
+  prompts/hashes, searchable call log, ISO-01–ISO-09 isolation checks and limits, F1–F8
+  evidence explorer, validation/retries, manifest and downloads for genuinely available
+  artifacts (ZIP, report, results, context, call log, evidence trace, isolation report,
+  metrics, manifest). Empty state links directly to the offline synthetic demonstration;
+  downloads survive navigation and reruns within the browser session.
 
 Session state is per-browser-session; **Start new trial** clears only session state without
 touching historical `runs/`. Never commit `.streamlit/secrets.toml`, `.env` or credentials.
@@ -223,5 +254,7 @@ For Streamlit Community Cloud, select this repository and `streamlit_app.py` as 
 point and configure `TRIBUNAL_*` settings in the app's Secrets settings using TOML syntax.
 Public-deployment authentication, per-user rate limiting/cost caps and cloud secret-store
 verification are **not** implemented; do not expose a live-key deployment publicly without
-adding them. See [docs/verification/turn-04.md](docs/verification/turn-04.md) for Turn 04
-verification evidence, browser checks and remaining limitations.
+adding them. See [docs/verification/turn-04b.md](docs/verification/turn-04b.md),
+[docs/case-pack-compliance.md](docs/case-pack-compliance.md) and
+[docs/verification/turn-04.md](docs/verification/turn-04.md) for verification evidence, browser
+checks and remaining limitations.

@@ -6,10 +6,15 @@ import streamlit as st
 from ..profiles import JUDGES
 from . import components
 from .components import empty_state, esc
+from .state import execute_trial
 
 
 def _select_fact(fact_id: str) -> None:
     st.session_state.selected_fact = fact_id
+
+
+def _run_demo() -> None:
+    execute_trial("mock", confirmed=False)
 
 
 def _render_judge(key: str, record: dict) -> None:
@@ -47,6 +52,31 @@ def _render_judge(key: str, record: dict) -> None:
                             args=(fid if isinstance(fid, str) else "",),
                             help=f"Inspect citation {label}",
                         )
+        questions = output.get("questions")
+        if isinstance(questions, list) and questions:
+            st.caption("Assigned questions applied (five questions).")
+            with st.expander("Assigned questions applied (five questions)", expanded=False):
+                for q_idx, item in enumerate(questions, 1):
+                    if not isinstance(item, dict):
+                        continue
+                    st.markdown(f"**Q{q_idx}.** {esc(item.get('question', ''))}")
+                    st.markdown(f"*Answer:* {esc(item.get('answer', ''))}")
+                    qfacts = item.get("facts") if isinstance(item.get("facts"), list) else []
+                    if qfacts:
+                        cols = st.columns(min(max(len(qfacts), 1), 4))
+                        for pos, fid in enumerate(qfacts):
+                            label = fid if isinstance(fid, str) else repr(fid)
+                            with cols[pos % len(cols)]:
+                                st.button(
+                                    label,
+                                    key=f"judge_{key}_question_{q_idx}_{label}",
+                                    on_click=_select_fact,
+                                    args=(fid if isinstance(fid, str) else "",),
+                                    help=f"Inspect citation {label}",
+                                )
+        limits_application = output.get("limits_application")
+        if isinstance(limits_application, str) and limits_application.strip():
+            st.caption(f"Framework limits applied: {esc(limits_application)}")
         objection = output.get("strongest_objection") if isinstance(output.get("strongest_objection"), dict) else {}
         st.markdown("**Strongest objection**")
         st.markdown(f"*Objection:* {esc(objection.get('objection', ''))}")
@@ -85,12 +115,24 @@ def render_chamber() -> None:
     if not isinstance(result, dict) or not isinstance(result.get("judges"), dict):
         empty_state(
             "No rulings recorded yet",
-            "Complete a mock demonstration or confirmed live trial to inspect the three "
-            "separate judicial rulings. Opening this page makes no model calls.",
+            "Opening this page makes no model calls. Complete the offline synthetic "
+            "demonstration or a confirmed live trial to inspect the three separate rulings.",
+        )
+        st.button(
+            "Run offline synthetic demonstration",
+            key="chamber_run_demo",
+            type="primary",
+            on_click=_run_demo,
         )
         return
 
     judges = result["judges"]
+    demo_meta = result.get("synthetic_demo") if isinstance(result.get("synthetic_demo"), dict) else None
+    if demo_meta:
+        st.info(
+            "Synthetic curated prewritten demonstration — fixed offline text, not live model "
+            "generation or empirical evidence. Verdicts remain separate."
+        )
     cols = st.columns(3)
     rows = []
     for idx, key in enumerate(("kant", "mill", "arendt")):

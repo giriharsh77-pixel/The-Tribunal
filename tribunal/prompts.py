@@ -21,7 +21,14 @@ ADVOCATE_SCHEMA = """{
   ],
   "strongest_against": {"statement": "the strongest point against your side, stated fairly", "answer": "your answer to it"},
   "doubt": "ONE unclear fact or 'what if' that could change the outcome (label guesses as guesses)",
-  "closing": "120 words or fewer. Argue your side. Leave the verdict to the judges."
+  "closing": "120 words or fewer. Argue your side. Leave the verdict to the judges.",
+  "tone": "your assigned tone, briefly stated",
+  "admissions": [
+    {"admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"]}
+  ],
+  "open_questions": [
+    {"name": "Urgency", "response": "your position on this open question", "facts": ["F2"]}
+  ]
 }"""
 
 JUDGE_SCHEMA = """{
@@ -32,7 +39,11 @@ JUDGE_SCHEMA = """{
     {"reason": "reason 2, based on facts", "facts": ["F6"]}
   ],
   "strongest_objection": {"objection": "the strongest objection to your verdict", "answer": "your answer to it"},
-  "doubt": "the assumption that would most likely flip your verdict if it were wrong"
+  "doubt": "the assumption that would most likely flip your verdict if it were wrong",
+  "questions": [
+    {"question": "exactly the assigned question text", "answer": "your answer", "facts": ["F2"]}
+  ],
+  "limits_application": "how you respected your profile limits, including what this fictional case does not establish"
 }"""
 
 COMMON_RULES = """GENERAL RULES
@@ -64,6 +75,8 @@ YOU MUST NOT: {p['must_not']}
 {COMMON_RULES}
 - You argue ONE side only. You do not decide the verdict; the judges do.
 - argument must contain exactly 3 points, each citing at least one fact id from F1..F8.
+- Fill 'admissions' with every mandatory admission from your profile and supporting fact ids, 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
+- Label every prediction, assumption and counterfactual alternative explicitly where it appears.
 
 OUTPUT SCHEMA:
 {ADVOCATE_SCHEMA}"""
@@ -110,6 +123,11 @@ OUTPUT SCHEMA:
         "not rely only on abstract slogans or a general denunciation of violence."
         if key == "arendt" else ""
     )
+    questions_directive = (
+        "\n- Apply each of the five questions listed above explicitly in 'questions', "
+        "repeating each assigned question text exactly and citing facts for your answer."
+        if variant == "full" else ""
+    )
     return f"""You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.
 You apply working rules drawn from three books by {p['based_on']}. You do NOT pretend to be {p['based_on']} and do not claim to know what {p['based_on']} would have decided.
 
@@ -123,6 +141,7 @@ LIMITS: {p['limits']}{arendt_directive}
 
 {COMMON_RULES}
 {JUDGE_TAIL}
+- In 'limits_application', state how you respected your profile limits and what this fictional case does not establish.{questions_directive}
 
 OUTPUT SCHEMA:
 {JUDGE_SCHEMA}"""

@@ -6,6 +6,7 @@ import streamlit as st
 from ..facts import (
     CASE_ID,
     EVIDENCE_RULES,
+    FACT_TITLES,
     FACTS,
     JUDGE_NOTE,
     NOT_ALLOWED_EVIDENCE,
@@ -33,6 +34,11 @@ def _configure_live() -> None:
     st.session_state.confirm_live = False
 
 
+def _run_demo() -> None:
+    execute_trial("mock", confirmed=False)
+    navigate("Live Courtroom")
+
+
 def render_dossier() -> None:
     st.markdown('<div class="tribunal-eyebrow">Case Dossier</div>', unsafe_allow_html=True)
     st.title("THE TRIBUNAL")
@@ -40,28 +46,67 @@ def render_dossier() -> None:
         '<div class="tribunal-subtitle">Seven perspectives. One case. Three independent judgments.</div>',
         unsafe_allow_html=True,
     )
+    st.caption(f"{CASE_ID} · Jon Snow (Defendant) · Daenerys Targaryen (Deceased)")
     components.rule()
-    st.caption(f"Case {CASE_ID} · Jon Snow (Defendant) · Daenerys Targaryen (Deceased)")
-
-    cols = st.columns(4)
-    with cols[0]:
-        components.meta_card("Case ID", CASE_ID)
-    with cols[1]:
-        components.meta_card("Defendant", "Jon Snow")
-    with cols[2]:
-        components.meta_card("Deceased", "Daenerys Targaryen")
-    with cols[3]:
-        components.meta_card("Record source", "HBO series through S8E6")
 
     st.subheader("The question")
     st.markdown(f'<div class="tribunal-question">{esc(QUESTION)}</div>', unsafe_allow_html=True)
+
+    cols = st.columns(4)
+    for col, (label, value) in zip(cols, (
+        ("Advocates", "4 advocates"),
+        ("Judges", "3 judges"),
+        ("Agreed facts", "8 agreed facts"),
+        ("Open questions", "6 open questions"),
+    )):
+        with col:
+            components.meta_card(label, value)
+
+    st.subheader("Begin")
+    st.caption(
+        "Opening this dossier makes no model calls. The synthetic demonstration is offline "
+        "and prewritten; live execution requires explicit confirmation."
+    )
+    st.caption(
+        "Actions: Run offline synthetic demonstration · Explore evidence · Configure live Tribunal"
+    )
+    cols = st.columns(3)
+    with cols[0]:
+        st.button(
+            "Run offline synthetic demonstration",
+            key="dossier_run_mock",
+            type="primary",
+            on_click=_run_demo,
+            width="stretch",
+        )
+    with cols[1]:
+        st.button(
+            "Explore evidence",
+            key="dossier_explore_evidence",
+            on_click=_explore_evidence,
+            width="stretch",
+        )
+    with cols[2]:
+        st.button(
+            "Configure live Tribunal",
+            key="dossier_configure_live",
+            on_click=_configure_live,
+            width="stretch",
+        )
+
     st.markdown(f"**What happened:** {esc(WHAT_HAPPENED)}")
     st.markdown(f"**Moral and political scope:** {esc(TYPE_OF_JUDGMENT)}")
-    st.markdown(
-        "**Decision-time rule:** Judge Jon by what he could reasonably know at that moment, "
-        "not later events or hindsight. " + esc(EVIDENCE_RULES[0])
-    )
+
+    components.rule()
+    st.subheader("Official evidence restrictions")
     st.caption(f"Charge-sheet source: {SOURCE}")
+    for rule in EVIDENCE_RULES:
+        st.markdown(f"- {esc(rule)}")
+    st.markdown(
+        f"**Not allowed unless the exercise leader clearly authorises them:** "
+        f"{esc(NOT_ALLOWED_EVIDENCE)}"
+    )
+    st.caption(f"Note to judges: {JUDGE_NOTE}")
 
     components.rule()
     st.header("Agreed factual record")
@@ -70,10 +115,15 @@ def render_dossier() -> None:
         "Historical and later events are not used as justification."
     )
     for fid, fact in FACTS.items():
-        with st.expander(f"{fid} — Agreed fact", expanded=False):
+        title = FACT_TITLES.get(fid, "Agreed fact")
+        with st.expander(f"{fid} — {title}", expanded=False):
+            st.markdown(f"**{esc(fid)} — {esc(title)}**")
             st.markdown(esc(fact))
             st.caption(f"Source: {SOURCE}")
-            st.caption("Deterministic citation checks confirm this ID exists; semantic support remains unverified.")
+            st.caption(
+                "Deterministic citation checks confirm this ID exists; semantic support "
+                "remains unverified."
+            )
 
     components.rule()
     st.header("Open questions")
@@ -88,14 +138,20 @@ def render_dossier() -> None:
     for i, key in enumerate(defense):
         profile = ADVOCATES[key]
         with cols[i]:
-            components.meta_card(profile["name"], f"{profile['tagline']} · {profile['side']} · speaks for {profile['speaks_for']}")
+            components.meta_card(
+                profile["name"],
+                f"{profile['tagline']} · {profile['side']} · speaks for {profile['speaks_for']}",
+            )
     st.markdown("#### Prosecution advocates")
     prosecution = ["daenerys", "grey_worm"]
     cols = st.columns(2)
     for i, key in enumerate(prosecution):
         profile = ADVOCATES[key]
         with cols[i]:
-            components.meta_card(profile["name"], f"{profile['tagline']} · {profile['side']} · speaks for {profile['speaks_for']}")
+            components.meta_card(
+                profile["name"],
+                f"{profile['tagline']} · {profile['side']} · speaks for {profile['speaks_for']}",
+            )
     st.markdown("#### Judicial panel")
     cols = st.columns(3)
     for i, (key, profile) in enumerate(JUDGES.items()):
@@ -112,32 +168,12 @@ def render_dossier() -> None:
         "applications, not claims about what any historical author would personally decide."
     )
     for key, profile in JUDGES.items():
-        with st.expander(f"{profile['name']} · {profile['title']} ({profile['based_on']})", expanded=False):
+        with st.expander(
+            f"{profile['name']} · {profile['title']} ({profile['based_on']})", expanded=False
+        ):
             st.markdown(f"**Focus:** {esc(profile['main_focus'])}")
             st.markdown(f"**What matters most:** {esc(profile['what_matters_most'])}")
             for book in profile.get("books", []):
                 if isinstance(book, (list, tuple)) and len(book) >= 2:
                     st.markdown(f"- *{esc(book[0])}* — {esc(book[1])}")
             st.caption(f"Limits: {profile.get('limits', '')}")
-
-    components.rule()
-    st.subheader("Evidence boundaries")
-    st.markdown("**Allowed sources:** agreed charge sheet F1–F8 and the HBO TV series through S8E6, limited at the decision moment.")
-    st.markdown(f"**Not allowed unless the exercise leader clearly authorises them:** {esc(NOT_ALLOWED_EVIDENCE)}")
-    st.caption(f"Note to judges: {JUDGE_NOTE}")
-
-    components.rule()
-    st.subheader("Begin")
-    st.caption(
-        "Opening this dossier makes no model calls. The mock demonstration is offline and "
-        "simulated; live execution requires explicit confirmation."
-    )
-    cols = st.columns(3)
-    with cols[0]:
-        if st.button("Run offline demonstration", key="dossier_run_mock", type="primary"):
-            execute_trial("mock", confirmed=False)
-            navigate("Live Courtroom")
-    with cols[1]:
-        st.button("Explore evidence", key="dossier_explore_evidence", on_click=_explore_evidence)
-    with cols[2]:
-        st.button("Configure live Tribunal", key="dossier_configure_live", on_click=_configure_live)

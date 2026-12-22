@@ -11,7 +11,7 @@ from ..audit_analysis import ISO_LIMITATIONS, TRACE_LIMITATIONS
 from ..facts import CASE_ID, FACTS
 from . import components
 from .components import empty_state, esc
-from .state import mode_label, parse_session_json, session_call_log
+from .state import execute_trial, mode_label, parse_session_json, session_call_log
 
 DOWNLOAD_MIME = {
     "report.md": "text/markdown",
@@ -39,7 +39,12 @@ def _display_json(data: Any, language: str = "json") -> None:
     st.code(json.dumps(data, indent=2, ensure_ascii=False), language=language)
 
 
+def _run_demo() -> None:
+    execute_trial("mock", confirmed=False)
+
+
 def _overview(state) -> None:
+    st.markdown("### Execution overview")
     manifest = parse_session_json("manifest.json")
     metrics = parse_session_json("metrics.json")
     if not isinstance(manifest, dict):
@@ -536,8 +541,15 @@ def render_audit_inspector() -> None:
     artifacts = state.get("audit_artifacts", {})
     if not artifacts:
         st.info(
-            "No trial audit artifacts are in this session yet. Execute the offline mock "
-            "demonstration or an explicitly confirmed live trial to inspect audit records."
+            "No trial audit artifacts are in this session yet. Opening this page makes no "
+            "model calls. Execute the offline synthetic demonstration or an explicitly "
+            "confirmed live trial to inspect audit records."
+        )
+        st.button(
+            "Run offline synthetic demonstration",
+            key="audit_run_demo",
+            type="primary",
+            on_click=_run_demo,
         )
     tabs = st.tabs([
         "Execution overview",

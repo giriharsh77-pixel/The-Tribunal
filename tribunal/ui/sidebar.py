@@ -30,7 +30,7 @@ def render_sidebar() -> None:
             mode_text = f"{mode_label(selected_mode)} · not run yet"
         trial_id = state.get("trial_id") or "Not available"
         rows = [
-            ("Case ID", CASE_ID),
+            ("Case", CASE_ID),
             ("Current mode", mode_text),
             ("Trial status", status.capitalize()),
             ("Trial ID", trial_id),

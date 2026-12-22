@@ -9,7 +9,7 @@ The requirements are split into two classes:
 - **Official baseline requirements (TRB-01–TRB-12)** describe the Python application and case procedure at the reviewed baseline, with Turn 02 corrections where confirmed defects were fixed. Each heading states measurable acceptance criteria and links verification evidence.
 - **Proposed engineering enhancements (TRB-13–TRB-24)** are planned extensions. They are explicitly marked proposed/partial and must not be read as already implemented. Status and remaining work are tracked in [docs/requirements-traceability.md](docs/requirements-traceability.md).
 
-Turn 02 verification evidence is in [docs/verification/turn-02.md](docs/verification/turn-02.md); development decisions are in [docs/development/turn-02.md](docs/development/turn-02.md).
+Turn 02 verification evidence is in [docs/verification/turn-02.md](docs/verification/turn-02.md); development decisions are in [docs/development/turn-02.md](docs/development/turn-02.md). Turn 04B evidence is in [docs/verification/turn-04b.md](docs/verification/turn-04b.md), with the asset-pack requirement matrix in [docs/case-pack-compliance.md](docs/case-pack-compliance.md).
 
 ## TRB-01 Case and evidence
 
@@ -20,6 +20,7 @@ Acceptance criteria:
 - `validate_advocate`/`validate_judge` reject unknown, malformed, nested or non-string fact IDs and unknown verdicts.
 - Deterministic scans emit warnings (not semantic proof) for prohibited-source markers, hindsight/subsequent-event references and unlabeled prediction/counterfactual language.
 - Validator tests include nested/malformed fact inputs, abbreviations/newlines, empty strings, closing over 120 words and evidence-marker warnings.
+- UI fact cards may display descriptive titles (`FACT_TITLES`) while preserving original agreed fact text; deterministic checks remain unable to prove claim-level semantic support.
 
 Source — Case pack, Asset 01. [facts](tribunal/facts.py) · [validate](tribunal/validate.py) · [Verification](AUDIT_TRAIL.md#trb-01) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
@@ -31,6 +32,7 @@ Acceptance criteria:
 - Four advocate system prompts each contain only their own profile; user messages are identical shared charge-sheet input; no routing marker appears in model-visible messages.
 - Validation requires all five fields, exactly 3 fact-cited points, non-empty strings, one-sentence position (abbreviation/newline safe) and closing ≤120 words.
 - Each structurally valid advocate draft receives an assignment-aware review; a rejected or unreviewed draft prevents judging for that case.
+- Optional structured advocate fields (`admissions`, `open_questions`, `tone`) are validated when present, while legacy outputs without them remain valid; the curated offline synthetic demonstration covers all four profiles, mandatory admissions and six open questions with explicit labels.
 
 Source — Case pack, Assets 02–05. [prompts](tribunal/prompts.py) · [pipeline](tribunal/pipeline.py) · [Verification](AUDIT_TRAIL.md#trb-02) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
@@ -42,6 +44,7 @@ Acceptance criteria:
 - All three judge user messages are byte-identical for the same saved order and contain all four advocate blocks; no judge prompt contains another judge’s ruling or judge identifiers in the user message.
 - Validation requires exactly `JUSTIFIED` or `NOT JUSTIFIED`, non-empty `main_principle`, at least 2 fact-cited reasons, answered `strongest_objection`, non-empty `doubt`; Arendt outputs must not use “banality of evil” as a slogan.
 - Case report renders three separate verdicts and never exposes a combined/merged verdict field; judge review must pass before `results.json`/`report.md` are written.
+- Optional structured judge fields (`questions` covering all five assigned questions and `limits_application`) are validated when present without breaking legacy outputs; curated synthetic judges apply their assigned lenses and limits with separate verdicts and no banality-of-evil slogan.
 
 Source — Case pack, Assets 06–08. [profiles](tribunal/profiles.py) · [report](tribunal/report.py) · [Verification](AUDIT_TRAIL.md#trb-03) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
@@ -146,9 +149,10 @@ The Streamlit interface starts a live run only after explicit live-provider sele
 Acceptance criteria:
 - Initial render makes no model call; live provider is requested only after explicit provider selection and confirmation; failure exposes sanitized partial evidence without completed reports; the offline mock demonstration is clearly labelled and never silently substituted; rerun does not call a model again.
 - On failure, sanitized partial audit artifacts can be downloaded via the audit ZIP and available artifact downloads; completed report, result JSON and audit artifacts are downloadable in-session.
+- Mock/curated output is labelled synthetic/prewritten with zero provider calls and unavailable token/cost metadata; the read-only recorded trial replay renders only leader-approved sanitized completed live fixtures (or an honest empty/import state) without model calls or server paths.
 - No deployment secrets are displayed and `.env`/cloud secrets are loaded only by the client configuration path.
 
-Source — Implementation. [streamlit_app.py](streamlit_app.py), [tribunal/ui/](tribunal/ui/) · [Turn 04 verification](docs/verification/turn-04.md) · [Original provider-selection entry](AUDIT_TRAIL.md#streamlit-provider-selection)
+Source — Implementation. [streamlit_app.py](streamlit_app.py), [tribunal/ui/](tribunal/ui/) · [Turn 04B verification](docs/verification/turn-04b.md) · [Original provider-selection entry](AUDIT_TRAIL.md#streamlit-provider-selection)
 
 ---
 
@@ -219,7 +223,7 @@ Acceptance criteria:
 - No stage auto-executes live calls without explicit confirmation; failed review blocks publication.
 - Accessibility and responsive checks pass the TRB-24 criteria for new controls.
 
-Current status: **Proposed — partially implemented in Turn 04.** Six-section UI, real progress events, interactive evidence and separate judicial panels are verified offline; live verification and manual per-draft approve/reject/editing remain unimplemented.
+Current status: **Proposed — partially implemented in Turn 04, refined in Turn 04B.** Six-section UI, real progress events, a clearly labelled curated synthetic offline demonstration, interactive evidence with descriptive titles, and separate judicial panels are verified offline. The Live Courtroom also provides read-only replay for leader-approved sanitized completed live fixtures (empty honest registry by default). Live verification, manual per-draft approve/reject editing, a recorded fixture and production accessibility checks remain unimplemented.
 
 ## TRB-19 Research dashboard (proposed)
 
@@ -230,7 +234,7 @@ Acceptance criteria:
 - Legacy/unreviewed and same-model evaluation artifacts are visibly labeled; no merged official verdict is shown.
 - Charts/tables support accessible text equivalents and exportable raw data references.
 
-Current status: **Proposed — implemented in Turn 04 as a read-only dashboard.** Plotly charts and JSON/text expanders read compatible schema-v2 artifacts with legacy/unreviewed labels; an explicit synthetic mock demo is available. No UI-launched live experiment batches and no formal WCAG audit.
+Current status: **Proposed — implemented in Turn 04 as a read-only dashboard, hardened in Turn 04B.** Plotly charts and JSON/text expanders read compatible schema-v2 artifacts with legacy/unreviewed labels, experiment/model/sample/provenance metadata and no absolute server paths; discovery is restricted to server-approved read-only roots with containment, symlink, size and depth bounds. An explicit synthetic mock demo is displayed separately and never combined with saved measurements. No UI-launched live experiment batches and no formal WCAG audit.
 
 ## TRB-20 Runtime failure handling (proposed)
 
@@ -252,7 +256,7 @@ Acceptance criteria:
 - Secrets are supplied only via deployment secret store/environment, never client-side or repository files; startup check refuses missing/unsafe live config.
 - A deployment checklist records verified settings without exposing secret values.
 
-Current status: **Proposed — partially implemented in Turn 04.** Explicit provider selection, live confirmation, server-side call limits, bounded retries, batch-script guards and secret-file ignores exist locally; authentication/allow-listing, per-user rate/cost limiting and cloud secret-store verification are not implemented.
+Current status: **Proposed — partially implemented in Turn 04, refined in Turn 04B.** Explicit provider selection, live confirmation, server-side call limits, bounded retries, batch-script guards, secret-file ignores and removal of free-form server directory input (server-approved research allow-list only) exist locally; authentication/allow-listing, per-user rate/cost limiting and cloud secret-store verification are not implemented.
 
 ## TRB-22 Reproducibility and versioning (proposed)
 
@@ -285,4 +289,4 @@ Acceptance criteria:
 - Narrow viewport (e.g. 375px) preserves reading order and usable buttons without horizontal scrolling.
 - Reports provide table alternatives or linearized content for screen readers.
 
-Current status: **Proposed — partially implemented in Turn 04.** Theme, focus styles, HTML escaping and Playwright desktop 1440×1250 / mobile 390×844 checks (no overflow/page errors) are recorded in Turn 04 verification; no formal axe/WCAG or screen-reader audit has been run.
+Current status: **Proposed — partially implemented in Turn 04, refined in Turn 04B.** Theme, focus styles, HTML escaping and scripted Playwright desktop 1440×1250 / mobile 390×844 checks with zero overflow/page errors in all six sections are recorded in Turn 04B verification; no formal axe/WCAG or screen-reader audit has been run.

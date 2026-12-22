@@ -449,6 +449,8 @@ class TrialAudit:
         }
         if error_category:
             manifest_fields["error_category"] = sanitize_visible_text(str(error_category))
+        if isinstance(results, dict) and isinstance(results.get("synthetic_demo"), dict):
+            manifest_fields["synthetic_demo"] = results["synthetic_demo"]
         return write_manifest(self.out_dir, manifest_fields)
 
 

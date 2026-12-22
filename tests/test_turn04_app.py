@@ -324,10 +324,17 @@ def test_research_lab_explicit_mock_demo_and_legacy_labels(tmp_path, monkeypatch
         "schema_version": 2, "execution_mode": "mock", "reviewed": False,
     }), encoding="utf-8")
 
+    from tribunal import research_sources
+
+    source = tmp_path / "saved"
+    monkeypatch.setattr(
+        research_sources, "approved_sources",
+        lambda: [{"id": "saved", "label": "Saved research runs", "path": source, "scope": "runs"}],
+    )
     at = AppTest.from_file(str(APP_PATH), default_timeout=25).run()
     at.radio(key="nav").set_value("Research Lab").run()
-    at.text_input(key="research_path").set_value(str(tmp_path / "saved")).run()
     assert not at.exception
+    assert at.selectbox(key="research_source").value == "saved"
     assert any("legacy" in str(w.value).lower() for w in at.warning)
 
     at.button(key="research_run_demo").click().run()
@@ -353,9 +360,15 @@ def test_research_lab_empty_or_missing_directory_is_explicit(tmp_path, monkeypat
         llm, "make_client",
         lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model calls")),
     )
+    from tribunal import research_sources
+
+    monkeypatch.setattr(
+        research_sources, "approved_sources",
+        lambda: [{"id": "missing", "label": "Missing research runs",
+                  "path": tmp_path / "missing", "scope": "runs"}],
+    )
     at = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
     at.radio(key="nav").set_value("Research Lab").run()
-    at.text_input(key="research_path").set_value(str(tmp_path / "missing")).run()
     assert not at.exception
     text = all_text(at).lower()
     assert "directory not found" in text

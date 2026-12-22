@@ -5,10 +5,11 @@ from typing import Optional
 
 import streamlit as st
 
-from ..facts import FACTS, SOURCE
+from ..facts import FACT_TITLES, FACTS, SOURCE
 from ..profiles import ADVOCATES
 from . import components
 from .components import empty_state, esc
+from .state import execute_trial
 
 
 def evidence_fact(fact_id) -> Optional[str]:
@@ -20,6 +21,10 @@ def evidence_fact(fact_id) -> Optional[str]:
 
 def _select_fact(fact_id: str) -> None:
     st.session_state.selected_fact = fact_id
+
+
+def _run_demo() -> None:
+    execute_trial("mock", confirmed=False)
 
 
 def _render_fact_buttons(key: str, index: int, facts, context: str) -> None:
@@ -41,6 +46,33 @@ def _render_fact_buttons(key: str, index: int, facts, context: str) -> None:
             )
 
 
+def _render_optional_structured(key: str, output: dict) -> None:
+    tone = output.get("tone")
+    if isinstance(tone, str) and tone.strip():
+        st.caption(f"Assigned tone: {esc(tone)}")
+    admissions = output.get("admissions")
+    if isinstance(admissions, list) and admissions:
+        st.markdown("**Mandatory admissions**")
+        for idx, item in enumerate(admissions, 1):
+            if not isinstance(item, dict):
+                continue
+            text = item.get("admission")
+            if isinstance(text, str) and text.strip():
+                st.markdown(f"- {esc(text)}")
+                _render_fact_buttons(f"{key}_admission", idx, item.get("facts"), "admission")
+    questions = output.get("open_questions")
+    if isinstance(questions, list) and questions:
+        with st.expander("Responses to the six agreed open questions", expanded=False):
+            for idx, item in enumerate(questions, 1):
+                if not isinstance(item, dict):
+                    continue
+                name = item.get("name")
+                response = item.get("response")
+                if isinstance(name, str) and isinstance(response, str):
+                    st.markdown(f"**{esc(name)}:** {esc(response)}")
+                    _render_fact_buttons(f"{key}_open", idx, item.get("facts"), "open question")
+
+
 def _render_advocate(key: str, record: dict) -> None:
     profile = ADVOCATES.get(key, {})
     name = record.get("name") or profile.get("name") or key
@@ -60,6 +92,7 @@ def _render_advocate(key: str, record: dict) -> None:
                 continue
             st.markdown(f"**{index}.** {esc(point.get('point', ''))}")
             _render_fact_buttons(key, index, point.get("facts"), f"{name} point {index}")
+        _render_optional_structured(key, output)
         st.markdown("**Strongest opposing argument**")
         against = output.get("strongest_against") if isinstance(output.get("strongest_against"), dict) else {}
         st.markdown(f"*Opposing statement:* {esc(against.get('statement', ''))}")
@@ -113,16 +146,31 @@ def render_arguments() -> None:
     if not isinstance(result, dict) or not isinstance(result.get("advocates"), dict):
         empty_state(
             "No arguments recorded yet",
-            "Run the offline mock demonstration or an explicitly confirmed live Tribunal in "
-            "the Live Courtroom. No model call is made by opening or browsing this page.",
+            "Opening this page makes no model calls. Run the offline synthetic demonstration "
+            "or an explicitly confirmed live Tribunal to record the four arguments.",
         )
+        st.button(
+            "Run offline synthetic demonstration",
+            key="arguments_run_demo",
+            type="primary",
+            on_click=_run_demo,
+        )
+        components.fact_detail(st.session_state.get("selected_fact"), context="evidence browser")
         with st.expander("Inspect the agreed record F1–F8", expanded=False):
             for fid, fact in FACTS.items():
-                st.markdown(f"**{esc(fid)}** — {esc(fact)}")
+                title = FACT_TITLES.get(fid, "Agreed fact")
+                st.markdown(f"**{esc(fid)} — {esc(title)}**")
+                st.markdown(esc(fact))
         return
 
     advocates = result["advocates"]
     st.caption(f"Trial {result.get('trial_id', 'unknown')} · recorded output only")
+    demo_meta = result.get("synthetic_demo") if isinstance(result.get("synthetic_demo"), dict) else None
+    if demo_meta:
+        st.info(
+            "Synthetic curated prewritten demonstration — fixed offline text, not live model "
+            "generation or empirical evidence."
+        )
     for group_title, keys in (
         ("Defense", ("jon", "tyrion")),
         ("Prosecution", ("daenerys", "grey_worm")),
@@ -145,7 +193,9 @@ def render_arguments() -> None:
     )
     with st.expander("All agreed facts F1–F8", expanded=False):
         for fid, fact in FACTS.items():
-            st.markdown(f"**{esc(fid)}** — {esc(fact)}")
+            title = FACT_TITLES.get(fid, "Agreed fact")
+            st.markdown(f"**{esc(fid)} — {esc(title)}**")
+            st.markdown(esc(fact))
             st.caption(f"Source: {SOURCE} · Semantic support unverified.")
 
     _render_comparison(result)

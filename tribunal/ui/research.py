@@ -14,6 +14,7 @@ from typing import Any, Optional
 import plotly.graph_objects as go
 import streamlit as st
 
+from .. import research_sources
 from ..evals import fact_discipline, persona_fidelity
 from ..experiments import ablation, order_effect, stability
 from ..llm import MockClient, sanitize_error_text
@@ -319,46 +320,8 @@ _FILENAME_TO_KIND = {filename: (kind, title, fn) for kind, filename, title, fn i
 
 
 def discover_artifacts(base_dir: Path) -> dict[str, list[dict]]:
-    """Read known save artifacts read-only; never mutate or execute anything."""
-    found: dict[str, list[dict]] = {kind: [] for kind, *_ in _KINDS}
-    base = Path(base_dir)
-    if not base.is_dir():
-        return found
-    try:
-        paths = sorted(base.rglob("*.json"))
-    except OSError:
-        return found
-    for path in paths:
-        if path.name not in _FILENAME_TO_KIND:
-            continue
-        kind = _FILENAME_TO_KIND[path.name][0]
-        try:
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > 5_000_000:
-                continue
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, UnicodeDecodeError):
-            continue
-        if not isinstance(data, dict):
-            continue
-        entry = {"path": str(path), "data": data}
-        if kind == "performance":
-            manifest_path = path.parent / "manifest.json"
-            try:
-                if (manifest_path.is_file() and not manifest_path.is_symlink()
-                        and manifest_path.stat().st_size < 2_000_000):
-                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                    if isinstance(manifest, dict):
-                        if isinstance(manifest.get("execution_mode"), str):
-                            entry["context_mode"] = manifest["execution_mode"]
-                        if isinstance(manifest.get("reviewed"), bool):
-                            entry["context_reviewed"] = manifest["reviewed"]
-                        entry["context_source"] = str(manifest_path)
-            except (OSError, ValueError, UnicodeDecodeError):
-                pass
-        found[kind].append(entry)
-    for entries in found.values():
-        entries.sort(key=lambda e: e["path"])
-    return found
+    """Delegate to hardened allow-list discovery; never returns server paths."""
+    return research_sources.discover_artifacts(base_dir)
 
 
 def build_mock_demo() -> dict:
@@ -389,12 +352,36 @@ def build_mock_demo() -> dict:
         return out
 
 
+def _artifact_model(data: dict) -> str:
+    for key in ("judge_model", "grader_model", "model", "generator_model", "advocate_model"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return "not recorded"
+
+
+def _artifact_sample(data: dict) -> str:
+    sample = data.get("sample_sizes")
+    if isinstance(sample, dict) and sample.get("total_trials") is not None:
+        return f"{sample.get('total_trials')} trial(s)"
+    runs = data.get("runs")
+    if isinstance(runs, int) and not isinstance(runs, bool):
+        return f"{runs} trial(s)"
+    return "not recorded"
+
+
 def _display_artifact(kind: str, title: str, fn, data: dict, source: str,
-                      key_prefix: str, *, context_mode: Optional[str] = None,
+                      run_name: str, key_prefix: str, *, context_mode: Optional[str] = None,
                       context_reviewed: Optional[bool] = None) -> None:
     label = artifact_label(data, context_mode=context_mode, context_reviewed=context_reviewed)
     st.markdown(f"#### {esc(title)}")
-    st.caption(f"Source: {source} · Provenance label: {label}")
+    st.caption(
+        f"Experiment: {esc(title)} · Source: {esc(source)} · Run: {esc(run_name)} · "
+        f"Provenance: {esc(label)}"
+    )
+    st.caption(
+        f"Model: {esc(_artifact_model(data))} · Sample size: {esc(_artifact_sample(data))}"
+    )
     if data.get("schema_version") != 2:
         st.warning(
             "Legacy/unreviewed artifact: recorded values are preserved but no schema-v2 "
@@ -432,25 +419,47 @@ def render_research() -> None:
         "Research outputs are observations produced by the specified judge/grader client, "
         "not official merged rulings. Same-model evaluations are not verified ground truth."
     )
-
-    state = st.session_state
-    if "research_path" not in state:
-        state.research_path = "runs"
-    st.text_input(
-        "Saved runs directory (local server path, read-only)",
-        key="research_path",
-        help="Directory scanned for stability.json, order_effect.json, ablation.json, "
-             "persona_fidelity.json, fact_discipline.json and metrics.json.",
+    st.caption(
+        "Saved research sources are restricted to server-approved read-only locations. "
+        "Synthetic demonstration figures are displayed separately and never combined with "
+        "saved research data."
     )
 
+    state = st.session_state
+    sources = research_sources.approved_sources()
+    by_id = {str(source.get("id")): source for source in sources if isinstance(source, dict)}
+    if by_id:
+        source_ids = list(by_id)
+        selected_source = st.selectbox(
+            "Approved read-only research source",
+            source_ids,
+            key="research_source",
+            format_func=lambda sid: str(by_id[sid].get("label", "Approved source")),
+        )
+    else:
+        selected_source = None
+        st.selectbox(
+            "Approved read-only research source",
+            ["No approved source available"],
+            key="research_source",
+            disabled=True,
+        )
+        st.caption("No approved read-only research source is configured on the server.")
+
     entries = {kind: [] for kind, *_ in _KINDS}
-    raw_path = str(state.get("research_path") or "").strip()
-    if raw_path:
-        base = Path(raw_path).expanduser()
-        if base.is_dir():
-            entries = discover_artifacts(base)
+    source_label = "No approved source selected"
+    missing_source = False
+    if selected_source is not None:
+        source = by_id.get(str(selected_source), {})
+        source_label = str(source.get("label", "Approved source"))
+        base = source.get("path")
+        if isinstance(base, Path) and base.is_dir() and not base.is_symlink():
+            entries = research_sources.discover_artifacts(base)
         else:
-            st.caption(f"Directory not found: {raw_path}. No saved artifacts loaded from disk.")
+            missing_source = True
+            st.caption(
+                "Approved source directory not found. No saved artifacts were loaded from disk."
+            )
 
     # Include the current session's real metrics artifact if one exists (no extra calls).
     if state.get("audit_artifacts", {}).get("metrics.json"):
@@ -459,7 +468,8 @@ def render_research() -> None:
             if isinstance(current_metrics, dict):
                 current_result = state.get("result") if isinstance(state.get("result"), dict) else {}
                 entries["performance"].insert(0, {
-                    "path": "Current session trial · metrics.json",
+                    "artifact_key": "current_session_metrics",
+                    "run_name": "Current session trial",
                     "data": current_metrics,
                     "context_mode": state.get("result_mode"),
                     "context_reviewed": (
@@ -490,8 +500,9 @@ def render_research() -> None:
     if isinstance(demo, dict) and demo:
         st.warning(
             "Synthetic mock demonstration — generated offline with deterministic MockClient, "
-            "not live model output and not empirical evidence. Artifacts are unreviewed and "
-            "the mock grader shares the mock generator model."
+            "not live model output and not empirical evidence. It is displayed separately and "
+            "never combined with saved research artifacts. Artifacts are unreviewed and the "
+            "mock grader shares the mock generator model."
         )
         cols = st.columns(2)
         for index, (kind, _filename, title, fn) in enumerate(_KINDS):
@@ -500,44 +511,36 @@ def render_research() -> None:
             with cols[index % 2]:
                 _display_artifact(
                     kind, title, fn, demo[kind],
-                    "synthetic mock demonstration (in-session, temporary)",
-                    "research_demo", context_mode="mock", context_reviewed=False,
+                    "Synthetic mock demonstration (in-session, temporary)",
+                    "Synthetic demo", "research_demo",
+                    context_mode="mock", context_reviewed=False,
                 )
 
     available = sum(len(v) for v in entries.values())
     if available:
         st.subheader("Discovered saved artifacts")
-        rows = []
-        for kind, _filename, title, _fn in _KINDS:
-            for entry in entries[kind]:
-                rows.append({
-                    "Kind": title,
-                    "Path": entry["path"],
-                    "Provenance label": artifact_label(
-                        entry["data"],
-                        context_mode=entry.get("context_mode"),
-                        context_reviewed=entry.get("context_reviewed"),
-                    ),
-                    "Schema": str(entry["data"].get("schema_version", "legacy/missing")),
-                })
-        st.dataframe(rows, width="stretch", hide_index=True)
         for kind, _filename, title, fn in _KINDS:
             kind_entries = entries[kind]
             if not kind_entries:
                 continue
             if len(kind_entries) > 1:
-                options = [entry["path"] for entry in kind_entries]
-                selected_path = st.selectbox(
+                names = {entry["artifact_key"]: entry.get("run_name", entry["artifact_key"])
+                         for entry in kind_entries}
+                selected_key = st.selectbox(
                     f"Select {title} artifact",
-                    options,
+                    list(names),
                     key=f"research_artifact_select_{kind}",
+                    format_func=lambda key, names=names: f"{names.get(key, key)} · {key}",
                 )
-                selected_entry = next(e for e in kind_entries if e["path"] == selected_path)
+                selected_entry = next(
+                    (e for e in kind_entries if e["artifact_key"] == selected_key), kind_entries[0]
+                )
             else:
                 selected_entry = kind_entries[0]
             _display_artifact(
                 kind, title, fn, selected_entry["data"],
-                selected_entry["path"], "research_saved",
+                source_label, selected_entry.get("run_name", "Saved run"),
+                "research_saved",
                 context_mode=selected_entry.get("context_mode"),
                 context_reviewed=selected_entry.get("context_reviewed"),
             )
@@ -556,10 +559,16 @@ def render_research() -> None:
                     )
 
     if not demo and not available:
+        body = (
+            "No compatible saved research artifacts were loaded."
+            if missing_source
+            else "No compatible saved research artifacts were found in the selected approved "
+                 "read-only source."
+        )
         empty_state(
             "No compatible research artifacts loaded",
-            f"No saved research JSON files were found under {raw_path or 'the empty path'}. "
-            "Run the offline mock demonstration button above for clearly labelled synthetic "
-            "charts, or point this page at a directory containing schema-v2 experiment and "
-            "evaluation artifacts. No expensive experiment is started automatically.",
+            body + " Run the offline synthetic demonstration button above for clearly labelled "
+            "synthetic charts, or select another server-approved source containing schema-v2 "
+            "experiment and evaluation artifacts. Opening this page makes no model calls and "
+            "no expensive experiment is started automatically.",
         )

@@ -643,6 +643,11 @@ def run_case(
             "judges": judges,
             "note": "Verdicts are reported separately and are never merged.",
         })
+        for client in (adv_client, judge_client):
+            demo_meta = getattr(client, "demo_metadata", None)
+            if isinstance(demo_meta, dict) and demo_meta:
+                results["synthetic_demo"] = dict(demo_meta)
+                break
         _dump(out_dir / "results.json", results)
         from .report import render_case_report
         (out_dir / "report.md").write_text(render_case_report(results), encoding="utf-8")

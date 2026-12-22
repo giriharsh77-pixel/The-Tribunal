@@ -10,7 +10,7 @@ from typing import Iterable, Optional
 
 import streamlit as st
 
-from ..facts import CASE_ID, FACTS, SOURCE
+from ..facts import CASE_ID, FACT_TITLES, FACTS, SOURCE
 
 
 def esc(value) -> str:
@@ -84,9 +84,11 @@ def fact_detail(fact_id: Optional[str], *, context: str = "") -> None:
         )
         return
     context_line = f" Referenced from: {esc(context)}." if context else ""
+    title = FACT_TITLES.get(fact_id, "")
+    title_html = f"<br><strong>{esc(fact_id)} \u2014 {esc(title)}</strong>" if title else f"<strong>{esc(fact_id)}</strong>"
     st.markdown(
         '<div class="tribunal-quote">'
-        f'<strong>{esc(fact_id)}</strong> &mdash; {esc(FACTS[fact_id])}'
+        f'{title_html}<br>{esc(FACTS[fact_id])}'
         f'<div class="tribunal-small">Source: {esc(SOURCE)}. '
         f'{context_line}</div>'
         '</div>',

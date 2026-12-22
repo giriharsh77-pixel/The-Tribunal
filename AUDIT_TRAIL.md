@@ -323,3 +323,91 @@ b59a13d16c9769042114da097c6a44c4ee601b047171384819e2f5557273d54a  tests/test_tur
 3af2d4fa18b930b60f986fbc5d7e162c3a278ed6352206928a354638c9a93a12  docs/development/turn-04.md
 b73a27b5abb77096fc9a99851ffc9ddc8fc4f3685fa7cbc04899444b9475bd35  docs/verification/turn-04.md
 ```
+
+## Build Turn 04B — Demonstration Quality and UI Refinement
+
+2026-12-22 · OpenCode implemented Turn 04B on top of Turn 04 (base commit `f53101f`,
+implementation commit `e69dcf9`); all changes are uncommitted. Full commands, observed
+outputs, browser checks and limitations are in [Turn 04B verification](docs/verification/turn-04b.md);
+decisions and files are in the [Turn 04B development log](docs/development/turn-04b.md), and
+the asset-pack requirement matrix is in [case-pack compliance](docs/case-pack-compliance.md).
+No commit, push, deployment or live provider call was made; no `.env` contents were read.
+Historical `runs/` artifacts were untouched (137/137 SHA-256 checks OK).
+
+- **Work products.** Added a separate curated synthetic prewritten demo client and honest
+  zero-call/unavailable-usage provenance ([demo.py](tribunal/demo.py), [llm.py](tribunal/llm.py),
+  [pipeline.py](tribunal/pipeline.py), [audit.py](tribunal/audit.py)); optional validated
+  structured role fields and Arendt/limit guidance ([prompts.py](tribunal/prompts.py),
+  [validate.py](tribunal/validate.py)); read-only approved/sanitized recorded-trial fixture
+  replay with integrity/traversal/symlink gating and an honest empty default registry
+  ([recorded.py](tribunal/recorded.py), [fixtures/recorded/](fixtures/recorded/),
+  [courtroom.py](tribunal/ui/courtroom.py)); hardened approved-source Research Lab discovery
+  with containment/symlink/size/depth/entry bounds, friendly non-path metadata and separated
+  synthetic demo ([research_sources.py](tribunal/research_sources.py),
+  [research.py](tribunal/ui/research.py)); descriptive fact titles preserving original text
+  ([facts.py](tribunal/facts.py)); question-first homepage/metrics, action placement,
+  descriptive evidence links, idle-metric hiding, side accents, concise empty states and
+  direct demo navigation ([dossier.py](tribunal/ui/dossier.py),
+  [arguments.py](tribunal/ui/arguments.py), [chamber.py](tribunal/ui/chamber.py),
+  [courtroom.py](tribunal/ui/courtroom.py), [audit_inspector.py](tribunal/ui/audit_inspector.py),
+  [components.py](tribunal/ui/components.py), [sidebar.py](tribunal/ui/sidebar.py)); and
+  documentation updates (`README.md`, `CONTEXT.md`, `SPECIFICATION.md`,
+  `docs/requirements-traceability.md`, `docs/case-pack-compliance.md`,
+  `docs/development/turn-04b.md`, `docs/verification/turn-04b.md`).
+- **Failing-first and final regression evidence.** Added `tests/test_turn04b_refinement.py`
+  (8 tests) and `tests/test_turn04b_ui_security.py` (11 tests). Red baseline: refinement
+  module `8 failed in 0.32s` (`/tmp/turn04b_red_refinement.log`); UI module failed at
+  collection before `FACT_TITLES` existed. Two legacy Research Lab tests in
+  `tests/test_turn04_app.py` were updated from the removed `research_path` input to
+  monkeypatched approved-source/`research_source` controls without weakening assertions.
+  Final offline suite with `PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider`:
+  `114 passed in 35.47s`; rerun after documentation edits: `114 passed in 36.65s`.
+- **Smoke, visual checks and historical integrity.** In a fresh temporary directory with
+  explicit `--provider mock`, the six CLI steps and `OUT=<tmp> N_RUNS=2 REPS=2 ABL=2
+  EXTRA="--provider mock" ./scripts/run_all.sh` exited 0. Curated runs recorded
+  `synthetic_demo.kind=curated_prewritten`, `live_calls=false`, `provider_calls=0`,
+  unavailable tokens/cost, 14 call-log records, PASS isolation checks and separate verdicts
+  (NOT JUSTIFIED / JUSTIFIED / NOT JUSTIFIED). Headless Chromium at desktop 1440×1250 and
+  mobile 390×844 covered all six sections plus the completed curated demo with zero page
+  errors and zero horizontal overflow; screenshots/report are under `/tmp/turn04b-visual/`
+  only. No live provider was configured or selected.
+- **Verification boundary.** Curated text is synthetic/prewritten, not live model generation
+  or semantic proof; no approved recorded fixture is registered yet; deterministic checks do
+  not establish claim support, internal model independence, persona fidelity or grader
+  accuracy. Live provider execution/failure/usage behavior, authentication/allow-listing,
+  per-user rate/cost limits, cloud secret-store verification and formal WCAG/screen-reader
+  testing remain unverified.
+- **Content hashes (changed/new files excluding this audit file; current `CONTEXT.md` hash
+  refreshed).**
+
+```text
+a61c0bd88c7f94c88cb583847f8aa3c54e163df9027b15ef468aae88c0ff0042  CONTEXT.md
+9e4e03a881b53ba90a4a79f23f4275baeab5021e21acb8ae7ff236103644e91c  README.md
+de371fe7c03c74c7d9ca0378e83edc3d633d0fc3c5a65a1ba0fca7b148fb8083  SPECIFICATION.md
+e352d5f899d4ac89d2c3d3f0f4dd73e85709cea2a0a49e74e29270fb35394e76  docs/case-pack-compliance.md
+c23194f3b388cc7b073c33ded55ece40445423e646cc202252e3bc2f2dc6d554  docs/development/turn-04b.md
+8fa21fa470d6e69e85fcaa46f8faa9cb42995b7e279a1d5c22d2eed32d56bb22  docs/requirements-traceability.md
+76a563417dce1c99136c45fc3aa7398e8ba963d7da19eb0997ceb407a7f1d1e1  docs/verification/turn-04b.md
+0b1e9ac959ec0ce690e7182f1ab8e87811787a64c525a9e42beb1328244ee0d5  fixtures/recorded/README.md
+88f7bbe1c4aeed5a7bca65ff830d47231ab34dae51696f817cbd2e63af312978  fixtures/recorded/index.json
+b01f3d844568c08cc86a0c06376e9e86b4109671cd28a542627edaa48e2495fa  tests/test_turn04_app.py
+5f954262d3449208b1d429eaff01632ed81fe7c39d408dce5c3f74ba49f1925e  tests/test_turn04b_refinement.py
+9e5bddb2b38d5c7f3ecbeb1153d59da05ba59a378146c9e3df89de3fd27892ae  tests/test_turn04b_ui_security.py
+bd526a718aa5b81d387da888a642d05206e609893318e81708d47ee9584d22d8  tribunal/audit.py
+e1088226ce3da7b8ab1327bf4a5d2c5a24bfc87b937f271aa8432897f4682166  tribunal/demo.py
+848ede9da9fead62eef7aa4933eb2376efbed4dd94dba162a7e79894b8d15167  tribunal/facts.py
+b3f08c535751cc239342bd7714efc6136b9961bce74c72f1ce80ea7ecafd3623  tribunal/llm.py
+eb2889b358267836e1f24c24e3827eb36848badee55153dd2400a5baf0399cf1  tribunal/pipeline.py
+0d2a779b879bc60af271b26a0e0eadf09513ad38c1e2dde4c27ea13d5b54cd5b  tribunal/prompts.py
+7f9befd8f63ea0250bc1888d8a25b24b097b37c6d042b54d127a74c16b923cc5  tribunal/recorded.py
+f2c0f7485f3a15e5c12b820f5a905800cbddc81c5cdeb649bc7535789235b18b  tribunal/research_sources.py
+1df91c2047adf7ef1a903727ac973596c1bd6db495b4209f68b11baf858edd74  tribunal/ui/arguments.py
+03bff2f7c4a22f12d74452394d39541a2c359e5c8dfa583ae7e578da5af3a23c  tribunal/ui/audit_inspector.py
+de43be0b936879388956ec7d2091136935c86359c8d2d96b4cd58bca7b7f620a  tribunal/ui/chamber.py
+2741eb018bf17371cc81113cb035a2016dcc8193efc62698b79af468260e0125  tribunal/ui/components.py
+e66cebdcf4edeb01afa84472794a4adee697db946898f222ea5c82d6629d623e  tribunal/ui/courtroom.py
+9ce8300ed889466305338bd63f2f57fce0dedbed2844faa595939a5547b9709c  tribunal/ui/dossier.py
+5948ac25067a32e95140c71fde4fff7ca14fc1b9c08712b4fb76f673d85f3f74  tribunal/ui/research.py
+9f7d5c3df034e734ff273f45e24cbf7c00afd6316e476dc02790a3c5cdd25b99  tribunal/ui/sidebar.py
+a1b8b79e1f1fb1cb232e87c99fd0d9cf8b4453a2aaf5dce94ad05a527c10de3e  tribunal/validate.py
+```

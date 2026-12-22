@@ -10,7 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterator, List, Tuple
 
-from .facts import FACTS
+from .facts import FACTS, OPEN_QUESTIONS
+from .profiles import JUDGES
 
 VERDICTS = ("JUSTIFIED", "NOT JUSTIFIED")
 CLOSING_MAX_WORDS = 120
@@ -158,6 +159,42 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
         n = len(o["closing"].split())
         if n > CLOSING_MAX_WORDS:
             errors.append(f"closing is {n} words; the limit is {CLOSING_MAX_WORDS}.")
+
+    # Optional Turn 04B structured fields: legacy outputs without them still validate.
+    if "tone" in o and not _is_str(o["tone"]):
+        errors.append("tone must be a non-empty string when present.")
+    if "admissions" in o:
+        admissions = o["admissions"]
+        if not isinstance(admissions, list) or not admissions:
+            errors.append("admissions must be a non-empty list when present.")
+        else:
+            for i, admission in enumerate(admissions, 1):
+                if not isinstance(admission, dict) or not _is_str(admission.get("admission")):
+                    errors.append(f"admission {i} needs a non-empty 'admission' string.")
+                    continue
+                _check_fact_list(admission.get("facts"), f"admission {i}", errors)
+    if "open_questions" in o:
+        items = o["open_questions"]
+        if not isinstance(items, list) or len(items) != len(OPEN_QUESTIONS):
+            errors.append(
+                f"open_questions must list all {len(OPEN_QUESTIONS)} agreed open questions when present."
+            )
+        else:
+            seen = []
+            for i, item in enumerate(items, 1):
+                if not isinstance(item, dict) or not _is_str(item.get("name")):
+                    errors.append(f"open_questions item {i} needs a non-empty 'name'.")
+                    continue
+                name = item["name"]
+                if name not in OPEN_QUESTIONS:
+                    errors.append(f"open_questions item {i} has unknown question name {name!r}.")
+                    continue
+                seen.append(name)
+                if not _is_str(item.get("response")):
+                    errors.append(f"open_questions {name} needs a non-empty 'response'.")
+                _check_fact_list(item.get("facts"), f"open_questions {name}", errors)
+            if len(seen) == len(items) and set(seen) != set(OPEN_QUESTIONS):
+                errors.append("open_questions must cover every agreed open question exactly once.")
     return errors, warnings
 
 
@@ -192,6 +229,32 @@ def validate_judge(o: Dict[str, Any], key: str = "") -> Tuple[List[str], List[st
         errors.append("strongest_objection needs non-empty 'objection' and 'answer'.")
     if not _is_str(o["doubt"]):
         errors.append("doubt must be a non-empty string.")
+
+    # Optional Turn 04B judge fields: explicit application of assigned questions/limits.
+    if "limits_application" in o and not _is_str(o["limits_application"]):
+        errors.append("limits_application must be a non-empty string when present.")
+    if "questions" in o:
+        questions = o["questions"]
+        if not isinstance(questions, list) or len(questions) != 5:
+            errors.append("questions must contain all 5 assigned questions when present.")
+        else:
+            structure_ok = True
+            normalized = []
+            for i, item in enumerate(questions, 1):
+                if (not isinstance(item, dict) or not _is_str(item.get("question"))
+                        or not _is_str(item.get("answer"))):
+                    errors.append(f"questions item {i} needs non-empty 'question' and 'answer'.")
+                    structure_ok = False
+                    continue
+                _check_fact_list(item.get("facts"), f"questions item {i}", errors)
+                normalized.append(" ".join(item["question"].split()))
+            expected = JUDGES.get(key, {}).get("questions") if key else None
+            if structure_ok and isinstance(expected, list):
+                expected_norm = [" ".join(q.split()) for q in expected]
+                if normalized != expected_norm:
+                    errors.append(
+                        "questions must repeat the five assigned questions for this judge exactly."
+                    )
 
     if key == "arendt" and "banality of evil" in " ".join(_iter_strings(o)).lower():
         errors.append("Judge C must not use the phrase 'banality of evil' as a label or slogan.")

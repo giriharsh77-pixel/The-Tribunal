@@ -5,7 +5,8 @@ from typing import Optional
 
 import streamlit as st
 
-from ..facts import CASE_ID
+from .. import recorded
+from ..facts import CASE_ID, FACT_TITLES, FACTS
 from ..profiles import ADVOCATES, JUDGES
 from ..safeguards import MAX_BOUNDED_RETRIES, MIN_STANDARD_MODEL_CALLS
 from . import components
@@ -126,9 +127,25 @@ def _render_agent_card(key: str, name: str, role: str, side_tone: str,
     with st.container(border=True):
         st.markdown(f"**{esc(name)}**")
         st.caption(role)
+        side_label = {
+            "defense": "Defense",
+            "prosecution": "Prosecution",
+            "gold": "Independent lens",
+        }.get(side_tone, "Panel")
+        components.badge(side_label, side_tone)
         components.badge(status, _status_tone(status))
         attempts = details["attempts"]
         duration = details["duration_ms"]
+        started = (
+            attempts is not None
+            or bool(details.get("calls"))
+            or details["review"] != "not recorded"
+            or details["validation"] is not None
+            or status != "Waiting"
+        )
+        if not started:
+            st.caption("Waiting for execution — technical details appear only after a real run.")
+            return
         st.caption(
             f"Stage: {details['stage']} · Attempts: {attempts if attempts is not None else '—'} · "
             f"Review: {details['review']}"
@@ -239,7 +256,15 @@ def render_courtroom() -> None:
 
     if status == "completed" and isinstance(state.get("result"), dict):
         mode = state.get("result_mode")
-        if mode == "mock":
+        demo_meta = state["result"].get("synthetic_demo")
+        if mode == "mock" and isinstance(demo_meta, dict):
+            st.warning(
+                "Synthetic curated prewritten demonstration completed — fixed offline text, "
+                "not live model generation, with zero provider calls. Deterministic validation "
+                "and assignment review ran; semantic truth and live model quality are not "
+                "established by this synthetic text."
+            )
+        elif mode == "mock":
             st.warning(
                 "Offline mock demonstration completed — these arguments and rulings are simulated "
                 "deterministic mock output, not live model output."
@@ -351,3 +376,108 @@ def render_courtroom() -> None:
             "No trial has been executed in this session. Use the offline mock demonstration "
             "or configure and explicitly confirm a live provider run above.",
         )
+
+    _render_recorded_replay()
+
+
+def _render_recorded_replay() -> None:
+    """Read-only replay of approved, sanitized, completed live fixtures (no model calls)."""
+    st.markdown("---")
+    st.subheader("Recorded trial replay")
+    st.caption(
+        "Read-only viewer for approved, sanitized, genuinely generated live trials. Replay "
+        "makes zero model calls and is distinct from the offline synthetic demonstration."
+    )
+    fixtures = recorded.load_approved_fixtures()
+    if not fixtures:
+        empty_state(
+            "No approved recorded trials available",
+            "No approved recorded trials are registered in fixtures/recorded/index.json yet. "
+            "Only sanitized, completed live runs approved by the exercise leader are eligible "
+            "for read-only replay. The offline synthetic demonstration above is not a recorded "
+            "live trial.",
+        )
+        with st.expander("How to import an approved recorded trial", expanded=False):
+            st.markdown(
+                "1. Complete a genuine live trial with explicit operator confirmation.\n"
+                "2. Sanitize the completed run (no credentials, private text or server paths).\n"
+                "3. Have the exercise leader approve and record approval metadata.\n"
+                "4. Place the run in a new directory under fixtures/recorded and register its "
+                "manifest SHA-256 in fixtures/recorded/index.json."
+            )
+        return
+    for fixture in fixtures:
+        summary = fixture.get("summary") if isinstance(fixture.get("summary"), dict) else {}
+        results = fixture.get("results") if isinstance(fixture.get("results"), dict) else {}
+        trace = fixture.get("evidence_trace") if isinstance(fixture.get("evidence_trace"), dict) else {}
+        isolation = fixture.get("isolation_report") if isinstance(fixture.get("isolation_report"), dict) else {}
+        metrics = fixture.get("metrics") if isinstance(fixture.get("metrics"), dict) else {}
+        with st.container(border=True):
+            st.markdown(f"### Approved recorded trial · {esc(summary.get('title', summary.get('id', 'recorded run')))}")
+            components.badge("Approved live fixture", "gold")
+            components.badge("Read-only replay", "neutral")
+            st.caption(
+                f"Model: {esc(summary.get('model', 'unavailable'))} · Execution mode: "
+                f"{esc(summary.get('execution_mode', 'live'))} · Reviewed: "
+                f"{'yes' if summary.get('reviewed') else 'no'} · Status: "
+                f"{esc(summary.get('status', 'unavailable'))} · Schema v"
+                f"{esc(summary.get('schema_version', 'unavailable'))}"
+            )
+            st.caption(
+                f"Trial {esc(summary.get('trial_id', 'unavailable'))} · Run "
+                f"{esc(summary.get('run_id', 'unavailable'))} · Approved by "
+                f"{esc(summary.get('approved_by', 'unavailable'))} on "
+                f"{esc(summary.get('approved_at', 'unavailable'))} · "
+                f"{esc(summary.get('source_note', ''))}"
+            )
+            st.caption(
+                f"Recorded provider calls: {len(fixture.get('call_log') or [])} · Isolation checks: "
+                f"{esc(isolation.get('overall_status', 'unavailable'))} · Token metadata: "
+                + ("provider-reported" if isinstance(metrics.get("tokens"), dict)
+                   and metrics["tokens"].get("available") is True else "unavailable — never estimated")
+            )
+            judges = results.get("judges") if isinstance(results.get("judges"), dict) else {}
+            st.markdown("**Independent judicial verdicts (shown separately)**")
+            cols = st.columns(3)
+            for idx, key in enumerate(("kant", "mill", "arendt")):
+                record = judges.get(key) if isinstance(judges.get(key), dict) else {}
+                output = record.get("output") if isinstance(record.get("output"), dict) else {}
+                with cols[idx]:
+                    st.markdown(f"*{esc(record.get('name') or key.title())}*")
+                    components.verdict_badge(str(output.get("verdict", "INVALID")))
+                    st.caption(f"Doubt: {esc(output.get('doubt', 'unavailable'))}")
+            advocates = results.get("advocates") if isinstance(results.get("advocates"), dict) else {}
+            st.markdown("**Recorded advocacy positions**")
+            for key in ("jon", "tyrion", "daenerys", "grey_worm"):
+                record = advocates.get(key) if isinstance(advocates.get(key), dict) else {}
+                output = record.get("output") if isinstance(record.get("output"), dict) else {}
+                if output.get("position"):
+                    st.markdown(
+                        f"- **{esc(record.get('name') or key)}** "
+                        f"({esc(record.get('side') or '')}): {esc(output.get('position'))}"
+                    )
+            trace_facts = trace.get("facts") if isinstance(trace.get("facts"), dict) else {}
+            cited_ids = [fid for fid in FACTS if fid in trace_facts]
+            if not cited_ids:
+                cited_ids = list(FACTS.keys())
+            st.markdown("**Original evidence trace**")
+            st.caption("Recorded fact IDs: " + ", ".join(cited_ids))
+            with st.expander("Evidence trace details (sanitized, read-only)", expanded=False):
+                for fid in cited_ids:
+                    entry = trace_facts.get(fid) if isinstance(trace_facts.get(fid), dict) else {}
+                    title = FACT_TITLES.get(fid, "Agreed fact")
+                    st.markdown(f"**{esc(fid)} — {esc(title)}**")
+                    st.markdown(esc(entry.get("original_fact") or FACTS.get(fid, "")))
+                    citing = entry.get("citing_agents") if isinstance(entry.get("citing_agents"), list) else []
+                    st.caption("Citing agents: " + (", ".join(esc(a) for a in citing) if citing else "none recorded"))
+            with st.expander("Provenance and audit metadata", expanded=False):
+                st.json({
+                    "approved_by": summary.get("approved_by"),
+                    "approved_at": summary.get("approved_at"),
+                    "manifest_sha256": summary.get("manifest_sha256"),
+                    "prompt_version": summary.get("prompt_version"),
+                    "advocate_model": summary.get("advocate_model"),
+                    "judge_model": summary.get("judge_model"),
+                    "schema_version": summary.get("schema_version"),
+                    "isolation_status": isolation.get("overall_status", "unavailable"),
+                })

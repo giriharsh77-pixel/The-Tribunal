@@ -482,7 +482,8 @@ def _load_dotenv(path: Path = Path(".env")) -> None:
 
 def make_client(provider: str, **kw):
     if provider == "mock":
-        return MockClient()
+        from .demo import CuratedDemoClient
+        return CuratedDemoClient()
     if provider == "openai":
         return OpenAICompatClient(LLMConfig.from_env(**kw))
     raise LLMError(f"Unknown provider: {provider}")
