@@ -1,5 +1,9 @@
 # Tribunal project context
 
+## Turn 05B coding model handoff · 23 December 2026
+
+Resume [Turn 05B](docs/development/turn-05b.md) in OpenCode. Requested coding model: GPT-6.2 Astra, pending availability. Keep Gemini as the Tribunal runtime with OpenRouter available. Use offline tests only for this build.
+
 [Specification](SPECIFICATION.md) · [Project context](CONTEXT.md) · [Audit trail](AUDIT_TRAIL.md) · [Case-pack compliance](docs/case-pack-compliance.md) · [Final verification](docs/final-verification.md)
 
 ## Current state

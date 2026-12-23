@@ -29,3 +29,7 @@ independence.
 - Maintain mandatory review gates.
 - Preserve failed-run evidence.
 - Verify corrections through offline regression tests.
+
+## Turn 05B coding model handoff · 23 December 2026
+
+The student reached the free coding-model limit and plans to resume in OpenCode with GPT-6.2 Astra. Confirm the actual provider and model ID from the session after the first successful run. Preserve the failed Gemini trial and review gates.

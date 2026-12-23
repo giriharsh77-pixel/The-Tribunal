@@ -504,3 +504,7 @@ dbb31ee386e2a0902869d39a5cc04d093fbb5af05c1a9686f9cdab808d948383  tribunal/ui/si
 95e6fa52195495f9554f8dc058806c43a580949adaf454741e38e59070701083  tribunal/ui/state.py
 003e8c1406d7de8110d1a1c972a027d8a7406bfd67616d915c788ed82384d7a6  tribunal/validate.py
 ```
+
+## Turn 05B coding model handoff · 23 December 2026
+
+At commit `6542953`, the student reported reaching the free coding-model limit. GPT-6.2 Astra was requested for OpenCode. Selection and successful execution remain unverified. See [Turn 05B](docs/development/turn-05b.md).
