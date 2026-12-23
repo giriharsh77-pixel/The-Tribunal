@@ -66,7 +66,7 @@ FACT_TITLES = {
     "F3": "Jon sees the destroyed city",
     "F4": "Daenerys vows to free more lands",
     "F5": "Mercy refused; Tyrion's warning",
-    "F6": "Alone, unarmed, with no trial",
+    "F6": "Met alone; no attack, trial or warning",
     "F7": "Love, sworn loyalty and rival claim",
     "F8": "Earlier freedoms and wartime losses",
 }

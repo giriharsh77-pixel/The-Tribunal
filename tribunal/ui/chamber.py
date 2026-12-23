@@ -131,7 +131,8 @@ def render_chamber() -> None:
     if demo_meta:
         st.info(
             "Synthetic curated prewritten demonstration — fixed offline text, not live model "
-            "generation or empirical evidence. Verdicts remain separate."
+            "generation or empirical evidence. Assignment review is simulated and not semantic "
+            "approval; human verification was not performed. Verdicts remain separate."
         )
     cols = st.columns(3)
     rows = []

@@ -348,7 +348,15 @@ def build_mock_demo() -> dict:
                 path = evals_dir / filename
             else:
                 path = run_dir / "experiments" / filename
-            out[kind] = json.loads(path.read_text(encoding="utf-8"))
+            artifact = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(artifact, dict):
+                artifact["synthetic"] = True
+                artifact["empirical_measurement"] = False
+                artifact["human_verified"] = False
+                artifact["human_verification"] = "not_performed"
+                artifact["simulated_review"] = True
+                artifact["semantic_approval"] = False
+            out[kind] = artifact
         return out
 
 
@@ -386,6 +394,12 @@ def _display_artifact(kind: str, title: str, fn, data: dict, source: str,
         st.warning(
             "Legacy/unreviewed artifact: recorded values are preserved but no schema-v2 "
             "provenance is available. It is not silently reinterpreted."
+        )
+    if data.get("synthetic") is True:
+        st.warning(
+            "Synthetic non-empirical demonstration — deterministic offline output, not an "
+            "empirical measurement or live model finding. Assignment/mock review is simulated "
+            "and not semantic approval; human verification was not performed."
         )
     if data.get("reviewed") is False:
         st.caption(
@@ -501,8 +515,9 @@ def render_research() -> None:
         st.warning(
             "Synthetic mock demonstration — generated offline with deterministic MockClient, "
             "not live model output and not empirical evidence. It is displayed separately and "
-            "never combined with saved research artifacts. Artifacts are unreviewed and the "
-            "mock grader shares the mock generator model."
+            "never combined with saved research artifacts. Artifacts are unreviewed; mock "
+            "simulated review is not semantic approval, human verification was not performed, "
+            "and the mock grader shares the mock generator model."
         )
         cols = st.columns(2)
         for index, (kind, _filename, title, fn) in enumerate(_KINDS):

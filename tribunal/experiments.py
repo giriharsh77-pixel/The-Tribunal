@@ -157,12 +157,19 @@ def _sample_sizes(agreement: dict, n: int) -> dict:
 
 def _base_out(experiment: str, judge_client, run_dir: Path, base: dict, n: int,
               temperature: Optional[float]) -> dict:
+    mode = execution_mode(judge_client)
+    synthetic = mode == "mock" or bool(getattr(judge_client, "simulated_review", False))
     return {
         "schema_version": SCHEMA_VERSION,
         "experiment": experiment,
         "runs": n,
         "reviewed": False,
-        "execution_mode": execution_mode(judge_client),
+        "execution_mode": mode,
+        "synthetic": synthetic,
+        "empirical_measurement": not synthetic,
+        "evidence_class": "synthetic_deterministic_demo" if synthetic else "model_generated_observation",
+        "human_verified": False,
+        "human_verification": "not_performed",
         "source_run_id": Path(run_dir).name,
         "source_run": source_run_provenance(run_dir, base),
         "judge_model": getattr(judge_client, "model", "?"),

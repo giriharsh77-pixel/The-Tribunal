@@ -172,7 +172,29 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
                 if not isinstance(admission, dict) or not _is_str(admission.get("admission")):
                     errors.append(f"admission {i} needs a non-empty 'admission' string.")
                     continue
-                _check_fact_list(admission.get("facts"), f"admission {i}", errors)
+                basis = admission.get("basis", "agreed_fact")
+                if basis in ("role_profile_instruction", "role_profile_admission",
+                             "profile_instruction"):
+                    # Profile-mandated admissions are role instructions, not independent
+                    # evidence; they may carry no fact id rather than an unrelated one.
+                    facts = admission.get("facts", [])
+                    if not isinstance(facts, list):
+                        errors.append(f"admission {i}: 'facts' must be a list when present.")
+                        continue
+                    for f in facts:
+                        if not isinstance(f, str) or f not in FACTS:
+                            errors.append(
+                                f"admission {i}: unknown or malformed fact id {f!r}. "
+                                f"Valid ids: {', '.join(FACTS)}."
+                            )
+                elif basis in ("agreed_fact", "inference", "prediction", "counterfactual"):
+                    _check_fact_list(admission.get("facts"), f"admission {i}", errors)
+                else:
+                    errors.append(
+                        f"admission {i} has unknown evidence basis {basis!r}; use "
+                        "agreed_fact, role_profile_instruction, inference, prediction or "
+                        "counterfactual."
+                    )
     if "open_questions" in o:
         items = o["open_questions"]
         if not isinstance(items, list) or len(items) != len(OPEN_QUESTIONS):

@@ -39,6 +39,31 @@ DEMO_METADATA = {
         "Deterministic structure and label checks passed; semantic truth and live model "
         "quality are not established by this synthetic text."
     ),
+    "review_kind": "simulated_synthetic_assignment_review",
+    "semantic_approval": False,
+    "human_verified": False,
+    "human_verification": "not_performed",
+    "support_status": "unverified_semantic",
+    "evidence_classes": {
+        "agreed_facts": "F1-F8 charge-sheet facts with fact ids",
+        "role_profile_admission": (
+            "Mandatory profile statements that are instructions for the role, not independent "
+            "evidence; unverified against agreed facts and marked not_independent_evidence"
+        ),
+        "verified_series_evidence": (
+            "HBO TV series up to S8E6 may inform background, but curated demo citations use "
+            "only agreed fact ids or explicit profile labels"
+        ),
+        "inferences": (
+            "explicitly labelled as estimate/assessment/guess where stated; citation support "
+            "is unverified semantic support"
+        ),
+        "predictions_and_counterfactuals": "explicitly labelled; never presented as proof",
+        "citation_support": (
+            "Citation ids point to relevant agreed facts, but deterministic validation does not "
+            "prove claim-level semantic support; independent human review is still required"
+        ),
+    },
 }
 
 
@@ -50,8 +75,27 @@ def _open_questions(items: dict[str, tuple[str, list[str]]]) -> list[dict]:
     return out
 
 
-def _admission(text: str, facts: list[str]) -> dict:
-    return {"admission": text, "facts": facts}
+def _admission(text: str, facts: list[str], *, basis: str = "agreed_fact") -> dict:
+    profile_instruction = basis in (
+        "role_profile_instruction", "role_profile_admission", "profile_instruction",
+    )
+    entry = {
+        "admission": text,
+        "facts": list(facts),
+        "basis": basis,
+        "evidence_class": (
+            "role_profile_instruction" if profile_instruction else "agreed_fact"
+        ),
+        "support_status": "unverified_semantic",
+    }
+    if profile_instruction:
+        # Role profiles are mandatory instructions for an advocate, not independent
+        # evidence. Keep facts empty rather than attaching an unrelated F1-F8 id.
+        entry["not_independent_evidence"] = True
+        entry["independent_evidence"] = False
+    else:
+        entry["independent_evidence"] = True
+    return entry
 
 
 # ---------------------------------------------------------------------------
@@ -90,7 +134,7 @@ _JON_OPEN = _open_questions({
         "Daenerys's earlier liberation and her losses explain her rise and her suffering, but the "
         "evidence rules say her good deeds do not cancel her later wrongs. Jon remains responsible "
         "for his own choice to kill.",
-        ["F4", "F8"],
+        ["F2", "F4", "F8"],
     ),
 })
 
@@ -156,11 +200,16 @@ JON = {
         "clean, glorious or certain."
     ),
     "admissions": [
-        _admission("Daenerys was unarmed when they met in the throne room.", ["F6"]),
-        _admission("Jon deceived someone who trusted him.", ["F6", "F7"]),
-        _admission("Jon did not try any public process before killing her.", ["F3", "F6"]),
-        _admission("Tyrion's words influenced him.", ["F5"]),
-        _admission("The killing may have thrown the kingdom into turmoil.", ["F7"]),
+        _admission("Daenerys was unarmed when they met in the throne room.", [],
+                   basis="role_profile_instruction"),
+        _admission("Jon deceived someone who trusted him.", [],
+                   basis="role_profile_instruction"),
+        _admission("Jon did not try any public process before killing her.", [],
+                   basis="role_profile_instruction"),
+        _admission("Tyrion's words influenced him.", [],
+                   basis="role_profile_instruction"),
+        _admission("My guess is that the killing may have thrown the kingdom into turmoil.", [],
+                   basis="role_profile_instruction"),
     ],
     "open_questions": _JON_OPEN,
 }
@@ -192,13 +241,13 @@ _TYRION_OPEN = _open_questions({
     "Proportion": (
         "The killing carried real costs, including turmoil and revenge, but my assessment is that "
         "the likely continuation of King's Landing's destruction was the greater harm.",
-        ["F2", "F7"],
+        ["F2", "F4", "F7"],
     ),
     "Responsibility": (
         "Daenerys's earlier liberation and wartime losses explain her rise, but her good deeds do "
         "not cancel her later wrongs, and Tyrion himself must answer for the advice that helped "
         "raise her.",
-        ["F4", "F8"],
+        ["F2", "F4", "F8"],
     ),
 })
 
@@ -230,7 +279,7 @@ TYRION = {
                 "Jon did nothing. I weigh the turmoil and revenge the killing could cause against "
                 "the harm of allowing her armies to continue."
             ),
-            "facts": ["F2", "F4", "F7"],
+            "facts": ["F2", "F4"],
         },
     ],
     "strongest_against": {
@@ -263,13 +312,15 @@ TYRION = {
         "including his own guilt, and answers them."
     ),
     "admissions": [
-        _admission("Tyrion helped raise Daenerys to power.", ["F5"]),
-        _admission("He betrayed Varys.", ["F5"]),
-        _admission("He misjudged her many times.", ["F4", "F5"]),
-        _admission("He badly needs to make up for his own failures.", ["F5"]),
+        _admission("Tyrion helped raise Daenerys to power.", [],
+                   basis="role_profile_instruction"),
+        _admission("He betrayed Varys.", [], basis="role_profile_instruction"),
+        _admission("He misjudged her many times.", [], basis="role_profile_instruction"),
+        _admission("He badly needs to make up for his own failures.", [],
+                   basis="role_profile_instruction"),
         _admission(
             "A prediction is not proof, and no one can be certain what she would have done otherwise.",
-            ["F2", "F4"],
+            [], basis="role_profile_instruction",
         ),
     ],
     "open_questions": _TYRION_OPEN,
@@ -283,10 +334,10 @@ _DAENERYS_OPEN = _open_questions({
         ["F4", "F6"],
     ),
     "Necessity": (
-        "Jon had other options to oppose her: his own rival claim, his close access and the "
-        "loyalty of others. My guess is that he could have withdrawn his support, warned others "
-        "or opposed her publicly instead of killing her alone.",
-        ["F1", "F7"],
+        "The facts show Jon had his own rival claim and had close access to meet her alone. My "
+        "guess, a what-if not a proven option, is that he could have withdrawn his support, "
+        "warned others or opposed her publicly instead of killing her alone.",
+        ["F6", "F7"],
     ),
     "Authority": (
         "No public process authorized the killing. Daenerys was not attacking Jon and received no "
@@ -325,7 +376,7 @@ DAENERYS = {
                 "grave wrongs, yet her earlier liberation and losses neither erase them nor prove "
                 "she was about to attack Jon in the throne room."
             ),
-            "facts": ["F2", "F4", "F8"],
+            "facts": ["F2", "F4", "F6", "F8"],
         },
         {
             "point": (
@@ -337,12 +388,12 @@ DAENERYS = {
         },
         {
             "point": (
-                "Jon did not test other ways to oppose her: he had his own claim, close access and "
-                "people who might listen. My guess is that Jon could have withdrawn his support, "
-                "warned others or opposed her publicly instead of doing privately the very "
-                "violence he claimed to stop."
+                "Jon did not test other ways to oppose her: the facts show he had his own rival "
+                "claim and close access to meet her alone. My guess is that Jon could have "
+                "withdrawn his support, warned others or opposed her publicly instead of doing "
+                "privately the very violence he claimed to stop."
             ),
-            "facts": ["F1", "F7"],
+            "facts": ["F6", "F7"],
         },
     ],
     "strongest_against": {
@@ -379,8 +430,10 @@ DAENERYS = {
         _admission("The attack went on after the surrender at King's Landing.", ["F2"]),
         _admission("Ordinary people were killed along with soldiers.", ["F2"]),
         _admission("Daenerys's public speech announced more wars to free other lands.", ["F4"]),
-        _admission("People who disagreed with her had good reason to fear her.", ["F3", "F5"]),
-        _admission("Her power made it dangerous to oppose her by ordinary means.", ["F1", "F6"]),
+        _admission("People who disagreed with her had good reason to fear her.",
+                   ["F2", "F4", "F5"]),
+        _admission("Her power made it dangerous to oppose her by ordinary means.",
+                   ["F1", "F2"]),
     ],
     "open_questions": _DAENERYS_OPEN,
 }
@@ -392,10 +445,10 @@ _GREY_WORM_OPEN = _open_questions({
         ["F2", "F6"],
     ),
     "Necessity": (
-        "The defense has not shown that killing was the only way. Jon could have refused to obey, "
-        "warned others or sought a hearing, and my guess is that public opposition might have "
-        "worked if anyone had tried it before using a dagger.",
-        ["F1", "F7"],
+        "The defense has not shown that killing was the only way: the record says Jon gave no "
+        "warning and held no hearing, though he had his own rival claim. My guess is that he "
+        "could have refused to obey, warned others or sought public opposition first.",
+        ["F6", "F7"],
     ),
     "Authority": (
         "No hearing, no group decision and no lawful authority stood behind Jon's act. Almost no "
@@ -418,7 +471,7 @@ _GREY_WORM_OPEN = _open_questions({
         "Grey Worm himself executed prisoners who had surrendered, and Daenerys ordered or "
         "allowed atrocities; those wrongs must be answered. His grief and loyalty bias him, and "
         "Jon's responsibility for his own choice remains even if another wrong came first.",
-        ["F2", "F3", "F8"],
+        ["F2", "F3", "F6"],
     ),
 })
 
@@ -444,7 +497,7 @@ GREY_WORM = {
                 "argue from duty: Jon swore loyalty to her, used deceit and secrecy, and acted "
                 "without any hearing or group decision."
             ),
-            "facts": ["F5", "F6", "F7"],
+            "facts": ["F6", "F7"],
         },
         {
             "point": (
@@ -452,7 +505,7 @@ GREY_WORM = {
                 "one soldier's guess a public judgment. If Grey Worm used the same rule to kill Jon "
                 "on equally strong guesses, the defense could not object."
             ),
-            "facts": ["F3", "F6", "F7"],
+            "facts": ["F3", "F6"],
         },
     ],
     "strongest_against": {
@@ -485,10 +538,13 @@ GREY_WORM = {
         "the argument do the work."
     ),
     "admissions": [
-        _admission("Daenerys ordered or allowed atrocities at King's Landing.", ["F2"]),
+        _admission("Daenerys ordered or allowed atrocities at King's Landing.",
+                   ["F2", "F3"]),
         _admission("Grey Worm executed prisoners who had surrendered.", ["F3"]),
-        _admission("His grief and loyalty bias him.", ["F3", "F8"]),
-        _admission("Almost no working neutral institutions were left.", ["F2", "F3"]),
+        _admission("His grief and loyalty bias him.", [],
+                   basis="role_profile_instruction"),
+        _admission("Almost no working neutral institutions were left.", [],
+                   basis="role_profile_instruction"),
     ],
     "open_questions": _GREY_WORM_OPEN,
 }
@@ -631,10 +687,11 @@ MILL = {
         {
             "reason": (
                 "The killing itself carried serious harms, including turmoil, revenge and a "
-                "dangerous precedent for private killing. I weigh those harms openly and judge "
-                "them smaller than the likely deaths and destruction from letting her continue."
+                "dangerous precedent for private killing. I label these harms as my assessment; "
+                "I weigh them openly and judge them smaller than the likely deaths and destruction "
+                "from letting her continue."
             ),
-            "facts": ["F2", "F4", "F7"],
+            "facts": ["F2", "F4"],
         },
     ],
     "strongest_objection": {
@@ -666,13 +723,13 @@ MILL = {
             "Restraint options were weak: reasoning with her had failed, she refused mercy, and no "
             "neutral force could enforce an arrest against Drogon and the Unsullied. Delay risked "
             "another burning city, while killing risked turmoil.",
-            ["F1", "F3", "F5", "F7"],
+            ["F1", "F3", "F5"],
         ),
         (
             "The killing could cause revenge, a fight over the throne and a precedent for private "
             "assassination; these are serious harms, but my estimate is that they were likely "
             "smaller than the continued destruction of whole cities.",
-            ["F2", "F7"],
+            ["F2", "F4"],
         ),
         (
             "Her rule showed real achievement in freeing enslaved people and fighting the dead, "
@@ -717,7 +774,7 @@ ARENDT = {
                 "and his own rival claim, yet he acted secretly and alone, taking the place of any "
                 "public process and shutting out the voices of those who might judge or forgive."
             ),
-            "facts": ["F1", "F6", "F7"],
+            "facts": ["F6", "F7"],
         },
         {
             "reason": (
@@ -766,13 +823,13 @@ ARENDT = {
         (
             "Jon did not simply think and judge publicly for himself; he stopped obeying Daenerys "
             "and acted on Tyrion's warning and his own fear, keeping the decision hidden from the realm.",
-            ["F3", "F5", "F6"],
+            ["F5", "F6", "F7"],
         ),
         (
             "Blame is shared among the commander who ordered atrocities, the adviser whose warning "
             "shaped Jon, the soldier who executed prisoners, the lover who chose secrecy and the "
             "killer himself; each remains responsible for their own choices.",
-            ["F2", "F3", "F5", "F6"],
+            ["F2", "F3", "F5", "F6", "F7"],
         ),
     ]),
     "limits_application": (
@@ -796,6 +853,9 @@ class CuratedDemoClient:
     execution_mode = "mock"
     provider = "curated_synthetic_demo"
     demo_metadata = DEMO_METADATA
+    simulated_review = True
+    semantic_approval = False
+    human_verified = False
 
     def complete(self, system: str, user: str, temperature: Optional[float] = None) -> str:
         route = _ACTIVE_ROUTE.get() or _infer_mock_route(system, user)

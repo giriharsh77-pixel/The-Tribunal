@@ -438,6 +438,19 @@ class TrialAudit:
             "seed": (results.get("seed") if isinstance(results, dict) else self.seed),
             "advocate_order_shown_to_judges": order or list(ADVOCATES),
             "reviewed": bool(results.get("reviewed")) if isinstance(results, dict) else False,
+            "review_provenance": (
+                results.get("review_provenance") if isinstance(results, dict)
+                and isinstance(results.get("review_provenance"), dict)
+                else {"type": "withheld_or_incomplete", "simulated": None,
+                      "semantic_approval": False,
+                      "human_verification": "not_performed"}
+            ),
+            "semantic_approval": (
+                bool(results.get("semantic_approval"))
+                if isinstance(results, dict) and "semantic_approval" in results else False
+            ),
+            "human_verified": False,
+            "human_verification": "not_performed",
             "execution_limits": self.limits.snapshot(),
             "model_calls_reserved": self.call_budget.used,
             "metrics_summary": {

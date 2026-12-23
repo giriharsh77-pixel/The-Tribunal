@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Runs the whole project and all five experiments. Needs TRIBUNAL_BASE_URL / _API_KEY / _MODEL set
-# (or pass --provider mock in EXTRA to do a free dry run).
+# Runs the whole project and all five experiments. Live providers need their server-side
+# credentials (Gemini: GEMINI_API_KEY / GEMINI_MODEL; OpenRouter: OPENROUTER_API_KEY /
+# OPENROUTER_MODEL; generic: TRIBUNAL_BASE_URL / _API_KEY / _MODEL) or pass --provider mock
+# in EXTRA for a free offline dry run.
 #
 #   OUT=runs/exp1 N_RUNS=5 REPS=10 ./scripts/run_all.sh
 #   GRADER_MODEL=<stronger-model-id> ./scripts/run_all.sh      # recommended: separate grader
@@ -26,7 +28,7 @@ if [ -n "$EXTRA" ]; then
     case "$1" in
       --provider)
         if [ $# -lt 2 ]; then
-          echo "SAFETY: --provider requires a value (mock or openai)." >&2
+          echo "SAFETY: --provider requires a value (mock, gemini, openrouter or openai)." >&2
           exit 2
         fi
         PROVIDER=$2
@@ -43,16 +45,19 @@ if [ -z "$PROVIDER" ]; then
   echo "SAFETY: explicit --provider required in EXTRA (use EXTRA=\"--provider mock\" for an offline batch)." >&2
   exit 2
 fi
-if [ "$PROVIDER" != "mock" ] && [ "$PROVIDER" != "openai" ]; then
-  echo "SAFETY: unsupported provider '$PROVIDER' (expected mock or openai)." >&2
-  exit 2
-fi
-if [ "$PROVIDER" = "openai" ]; then
+case "$PROVIDER" in
+  mock|gemini|openrouter|openai) ;;
+  *)
+    echo "SAFETY: unsupported provider '$PROVIDER' (expected mock, gemini, openrouter or openai)." >&2
+    exit 2
+    ;;
+esac
+if [ "$PROVIDER" != "mock" ]; then
   if [ "${ALLOW_LIVE:-0}" != "1" ]; then
-    echo "SAFETY: live batch execution requires explicit ALLOW_LIVE=1 and EXTRA=\"--provider openai\". No requests were sent." >&2
+    echo "SAFETY: live batch execution requires explicit ALLOW_LIVE=1 and an explicit live --provider ($PROVIDER). No requests were sent." >&2
     exit 2
   fi
-  echo "WARNING: live batch execution enabled by ALLOW_LIVE=1; this will spend provider calls." >&2
+  echo "WARNING: live batch execution enabled by ALLOW_LIVE=1 with provider '$PROVIDER'; this will spend provider calls." >&2
 fi
 
 echo "== 1/6 Full runs (advocates -> judges), $N_RUNS independent runs, shuffled order =="

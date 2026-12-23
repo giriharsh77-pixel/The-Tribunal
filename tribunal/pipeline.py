@@ -44,6 +44,17 @@ def _validate_retry_count(max_retries: int) -> None:
         )
 
 
+def _is_simulated_review_client(client) -> bool:
+    """Synthetic/mock review clients simulate the review gate; never semantic approval."""
+    explicit = getattr(client, "simulated_review", None)
+    if isinstance(explicit, bool):
+        return explicit
+    try:
+        return execution_mode(client) == "mock"
+    except Exception:
+        return False
+
+
 def _error_category(exc: BaseException) -> str:
     if isinstance(exc, LLMError):
         raw = getattr(exc, "category", None) or "provider_error"
@@ -274,6 +285,10 @@ def call_with_validation(
             "retry_status": "retry_scheduled" if errors and has_more else
                             ("exhausted" if errors else "accepted"),
         })
+        if stage == "pack_review":
+            simulated_review = _is_simulated_review_client(client)
+            attempt["simulated_review"] = simulated_review
+            attempt["semantic_approval"] = not simulated_review
         if call_id is not None:
             attempt["call_id"] = call_id
         attempts.append(attempt)
@@ -324,6 +339,13 @@ def call_with_validation(
                     attempt=attempt_no, call_id=call_id,
                     review_ok=bool(review.get("ok")),
                 )
+            simulated_review = _is_simulated_review_client(client)
+            review["simulated"] = simulated_review
+            review["semantic_approval"] = not simulated_review
+            review["human_verification"] = "not_performed"
+            review["review_type"] = (
+                "simulated_synthetic" if simulated_review else "model_assignment_review"
+            )
             attempt["pack_review"] = review
             review_call_ids = [
                 a.get("call_id") for a in review.get("attempts", [])
@@ -643,6 +665,25 @@ def run_case(
             "judges": judges,
             "note": "Verdicts are reported separately and are never merged.",
         })
+        simulated_review = (
+            _is_simulated_review_client(adv_client)
+            or _is_simulated_review_client(judge_client)
+        )
+        results["review_provenance"] = {
+            "type": "simulated_synthetic" if simulated_review else "model_assignment_review",
+            "simulated": simulated_review,
+            "semantic_approval": not simulated_review,
+            "human_verification": "not_performed",
+            "limitation": (
+                "Synthetic/mock assignment review is a simulation placeholder, not semantic "
+                "approval or human verification."
+                if simulated_review else
+                "Assignment review was model-generated and is not independent human verification."
+            ),
+        }
+        results["semantic_approval"] = not simulated_review
+        results["human_verified"] = False
+        results["human_verification"] = "not_performed"
         for client in (adv_client, judge_client):
             demo_meta = getattr(client, "demo_metadata", None)
             if isinstance(demo_meta, dict) and demo_meta:

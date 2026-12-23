@@ -6,7 +6,7 @@ import streamlit as st
 from ..facts import CASE_ID
 from . import components
 from .components import esc
-from .state import NAV_PAGES, PROVIDER_LIVE, PROVIDER_MOCK, mode_label, reset_trial
+from .state import NAV_PAGES, PROVIDER_LIVE, PROVIDER_MOCK, is_live_mode, mode_label, reset_trial
 
 
 def render_sidebar() -> None:
@@ -26,8 +26,11 @@ def render_sidebar() -> None:
             mode_text = f"{mode_label(mode)} · running"
         else:
             selected = state.get("provider_choice")
-            selected_mode = "openai" if selected == PROVIDER_LIVE else "mock"
-            mode_text = f"{mode_label(selected_mode)} · not run yet"
+            selected_mode = "live" if selected == PROVIDER_LIVE else "mock"
+            mode_text = (
+                "Live provider · not run yet" if selected == PROVIDER_LIVE
+                else f"{mode_label(selected_mode)} · not run yet"
+            )
         trial_id = state.get("trial_id") or "Not available"
         rows = [
             ("Case", CASE_ID),
@@ -43,9 +46,15 @@ def render_sidebar() -> None:
         st.markdown(f'<div class="tribunal-sidebar-card">{body}</div>', unsafe_allow_html=True)
 
         if mode == "mock" and status in ("completed", "failed"):
-            st.warning("Offline mock demonstration — simulated output, not live model output.")
-        elif mode == "openai" and status == "completed":
-            st.info("Live provider run — inspect provenance and audit downloads.")
+            st.warning(
+                "Offline mock demonstration — simulated output, not live model output. Mock "
+                "assignment review is not semantic approval; human verification not performed."
+            )
+        elif is_live_mode(mode) and status == "completed":
+            st.info(
+                "Live provider run — inspect provider/model provenance and audit downloads. "
+                "Assignment review is not human verification."
+            )
         elif status == "failed":
             st.error(f"Last run failed ({state.get('error_category') or 'unknown'}). No report published.")
 

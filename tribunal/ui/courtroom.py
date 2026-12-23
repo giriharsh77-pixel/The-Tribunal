@@ -15,9 +15,12 @@ from .state import (
     PROVIDER_LIVE,
     PROVIDER_MOCK,
     current_limits,
+    is_live_mode,
+    live_config_disclosure,
     mode_label,
     parse_session_json,
     request_navigation,
+    server_secrets,
     session_call_log,
 )
 
@@ -194,9 +197,21 @@ def render_courtroom() -> None:
         "credentials. Live provider: uses server-configured provider settings and may incur cost."
     )
     if is_live:
+        disclosure = live_config_disclosure()
+        st.caption(
+            "Effective server-selected provider: "
+            f"{disclosure.get('provider', 'unavailable')} · model: "
+            f"{disclosure.get('model', 'unavailable')} · live enabled server-side: "
+            f"{'yes' if disclosure.get('live_enabled') else 'no (disabled by default)'}."
+        )
+        if disclosure.get("note"):
+            st.caption(str(disclosure["note"]))
         st.warning(
             "Live provider selected. No live request is sent until you explicitly confirm below "
-            "and press the enabled live run button. Credentials are never displayed in the browser."
+            "and press the enabled live run button. Credentials are never displayed in the browser. "
+            f"A standard trial makes at least {MIN_STANDARD_MODEL_CALLS} model calls before retries "
+            "(subject to server caps) and may incur provider charges; this app does not estimate "
+            "costs or guarantee provider availability."
         )
 
     st.checkbox(
@@ -257,23 +272,34 @@ def render_courtroom() -> None:
     if status == "completed" and isinstance(state.get("result"), dict):
         mode = state.get("result_mode")
         demo_meta = state["result"].get("synthetic_demo")
+        review_prov = state["result"].get("review_provenance")
+        review_prov = review_prov if isinstance(review_prov, dict) else {}
         if mode == "mock" and isinstance(demo_meta, dict):
             st.warning(
                 "Synthetic curated prewritten demonstration completed — fixed offline text, "
                 "not live model generation, with zero provider calls. Deterministic validation "
-                "and assignment review ran; semantic truth and live model quality are not "
-                "established by this synthetic text."
+                "and a simulated synthetic assignment review ran: this is not semantic approval, "
+                "semantic truth is unverified and human verification was not performed."
             )
         elif mode == "mock":
             st.warning(
                 "Offline mock demonstration completed — these arguments and rulings are simulated "
-                "deterministic mock output, not live model output."
+                "deterministic mock output, not live model output; the mock assignment review is "
+                "simulated and not semantic approval, and human verification was not performed."
             )
         else:
             st.success("Live Tribunal completed. Each judge's verdict is reported separately.")
+            st.caption(
+                f"Effective provider: {mode} · assignment review: "
+                f"{'simulated synthetic (not semantic approval)' if review_prov.get('simulated') else 'model-generated (not independent human verification)'} · "
+                "human verification: not performed."
+            )
         st.caption(
             f"Trial {state.get('trial_id')} · mode: {mode_label(mode)} · "
             f"reviewed: {bool(state['result'].get('reviewed'))} · "
+            f"review type: {review_prov.get('type', 'not recorded')} · "
+            f"semantic approval: {'yes' if review_prov.get('semantic_approval') else 'no'} · "
+            f"human verification: {review_prov.get('human_verification', 'not performed')} · "
             f"{len(state['result'].get('advocates', {}))} advocates · "
             f"{len(state['result'].get('judges', {}))} judges."
         )

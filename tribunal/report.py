@@ -220,6 +220,9 @@ def render_experiment_report(exp: dict) -> str:
             f"- Schema version: {exp.get('schema_version')}",
             f"- Reviewed: {'yes' if exp.get('reviewed') else 'no'} (experiment calls are unreviewed)",
             f"- Execution mode: {exp.get('execution_mode', 'unknown')}",
+            f"- Discovery type: {'synthetic non-empirical demonstration' if exp.get('synthetic') else 'model-generated research observation'}",
+            f"- Empirical measurement: {'no' if exp.get('synthetic') or exp.get('empirical_measurement') is False else 'recorded observation only'}",
+            f"- Human verification: {exp.get('human_verification', 'not_performed')}",
             f"- Prompt version: {exp.get('prompt_version', 'unknown')}",
             f"- Source run: `{exp.get('source_run_id', 'unknown')}`",
         ]

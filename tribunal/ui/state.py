@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import threading
+from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Optional
@@ -20,6 +22,9 @@ from ..safeguards import (
     ExecutionLimits,
     MIN_STANDARD_MODEL_CALLS,
     assert_live_confirmation,
+    assert_live_execution_allowed,
+    get_concurrency_limiter,
+    get_live_rate_limiter,
 )
 
 NAV_PAGES = [
@@ -63,21 +68,78 @@ def init_state() -> None:
             st.session_state[key] = copy.deepcopy(value)
 
 
+def server_secrets() -> dict:
+    """Read server-side Streamlit Secrets as a plain dict without exposing values.
+
+    Never reads `.env` or client-provided state. Any absence or malformed secret
+    store degrades to an empty mapping so public demo mode remains usable.
+    """
+    try:
+        raw = st.secrets
+        if isinstance(raw, dict):
+            return dict(raw)
+        if hasattr(raw, "to_dict"):
+            value = raw.to_dict()
+            return dict(value) if isinstance(value, dict) else {}
+        return dict(raw)
+    except Exception:
+        return {}
+
+
 def mode_label(mode: Optional[str]) -> str:
     if mode == "mock":
         return "Offline mock demonstration"
-    if mode == "openai":
-        return "Live provider"
+    if mode in ("openai", "gemini", "openrouter"):
+        return f"Live provider ({mode})"
     if isinstance(mode, str) and mode:
         return mode
     return "Not run yet"
 
 
-def current_limits() -> tuple[Optional[ExecutionLimits], Optional[str]]:
+def is_live_mode(mode: Optional[str]) -> bool:
+    return mode in ("openai", "gemini", "openrouter", "live") or bool(
+        isinstance(mode, str) and mode.startswith("live")
+    )
+
+
+def current_limits(secrets: Optional[dict] = None) -> tuple[Optional[ExecutionLimits], Optional[str]]:
     try:
-        return ExecutionLimits.from_env(), None
+        resolved_secrets = server_secrets() if secrets is None else secrets
+        return ExecutionLimits.from_env(secrets=resolved_secrets), None
     except ValueError as exc:
         return None, str(exc)
+
+
+def live_config_disclosure(secrets: Optional[dict] = None) -> dict:
+    """Non-secret summary of the server-selected live provider/model for disclosure."""
+    resolved_secrets = server_secrets() if secrets is None else secrets
+    try:
+        provider = llm.resolve_provider_name(None, secrets=resolved_secrets)
+        if provider == "mock":
+            return {"provider": "mock", "model": "unavailable", "configured": False,
+                    "note": "TRIBUNAL_PROVIDER is set to mock; no live provider is selected."}
+        spec = llm.PROVIDER_REGISTRY.get(provider, {})
+        cfg = llm.LLMConfig.from_env(provider=provider, secrets=resolved_secrets)
+        configured = bool(cfg.model) and bool(
+            cfg.base_url and (cfg.api_key or not spec.get("key_required"))
+        )
+        return {
+            "provider": provider,
+            "label": spec.get("label", provider),
+            "model": cfg.model or "not configured",
+            "configured": configured,
+            "live_enabled": str(
+                (os.environ.get("TRIBUNAL_LIVE_ENABLED")
+                 or resolved_secrets.get("TRIBUNAL_LIVE_ENABLED") or "")
+            ).strip().lower() in ("1", "true", "yes", "on"),
+        }
+    except Exception as exc:
+        return {
+            "provider": "unavailable",
+            "model": "unavailable",
+            "configured": False,
+            "note": sanitize_error_text(str(exc), limit=240) or type(exc).__name__,
+        }
 
 
 def _capture_audit(root: Path) -> tuple[dict, Optional[bytes]]:
@@ -150,43 +212,98 @@ def reset_trial() -> None:
     st.session_state.confirm_live = False
 
 
+def _record_pre_run_failure(state, provider_mode: str, exc: BaseException) -> None:
+    state.result = None
+    state.result_mode = provider_mode
+    state.trial_status = "failed"
+    state.trial_id = None
+    state.audit_artifacts = {}
+    state.audit_bundle = None
+    state.events = []
+    state.selected_fact = None
+    state.selected_judge = None
+    state.trial_started_at = utc_timestamp()
+    state.trial_finished_at = utc_timestamp()
+    state.error = sanitize_error_text(str(exc) or type(exc).__name__, limit=500)
+    state.error_category = _safe_category(exc, {})
+
+
 def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
     """Run one trial in a temporary run scope with sanitized success/failure capture.
 
+    Live execution is re-authorized at execution time, requires explicit
+    confirmation and applies process-local rate/concurrency limits plus per-trial
+    call/retry/timeout bounds. No provider client is created when a gate fails.
     Successful artifacts and partial sanitized failure evidence are captured while
-    the temporary directory is still available; no widget state is mutated inline
-    except non-widget state keys.
+    the temporary directory is still available.
     """
-    if provider == "openai":
-        assert_live_confirmation(confirmed is True and st.session_state.get("live_confirmed") is True)
-    elif provider != "mock":
-        raise ValueError("Provider must be 'mock' or 'openai'.")
-
     state = st.session_state
     if state.get("_trial_in_progress"):
         return False
-    limits, limit_error = current_limits()
+
+    if provider == "mock":
+        is_live = False
+        resolved_provider = "mock"
+        secrets: dict = {}
+    elif provider in ("openai", "live", "gemini", "openrouter"):
+        is_live = True
+        secrets = server_secrets()
+        explicit_provider = provider if provider in ("gemini", "openrouter") else None
+        try:
+            resolved_provider = llm.resolve_provider_name(
+                explicit_provider, secrets=secrets
+            )
+            if resolved_provider == "mock":
+                raise LLMError(
+                    "TRIBUNAL_PROVIDER is set to mock; choose a configured live provider.",
+                    category="configuration_error", retryable=False,
+                )
+            operator = llm.config_lookup("TRIBUNAL_OPERATOR_ID", secrets=secrets)
+            assert_live_execution_allowed(operator, secrets=secrets)
+            assert_live_confirmation(
+                confirmed is True and state.get("live_confirmed") is True
+            )
+        except Exception as exc:
+            _record_pre_run_failure(
+                state, resolved_provider if "resolved_provider" in locals() else provider, exc
+            )
+            return False
+    else:
+        raise ValueError(
+            "Provider must be mock, gemini, openrouter or openai (generic live)."
+        )
+
+    limits, limit_error = current_limits(secrets)
     if limits is None:
-        state.error = f"Invalid server-side execution limits: {limit_error}"
-        state.error_category = "invalid_execution_limits"
-        state.trial_status = "failed"
-        state.result = None
+        err = LLMError(
+            f"Invalid server-side execution limits: {limit_error}",
+            category="invalid_execution_limits", retryable=False,
+        )
+        _record_pre_run_failure(state, resolved_provider, err)
         return False
 
+    limiter = rate_limiter = None
+    live_scope = None
+    if is_live:
+        try:
+            rate_limiter = get_live_rate_limiter(limits.rate_limit_per_minute)
+            rate_key = llm.config_lookup("TRIBUNAL_OPERATOR_ID", secrets=secrets) or "live"
+            rate_limiter.check(rate_key)
+            limiter = get_concurrency_limiter(limits.max_concurrent_trials)
+            live_scope = limiter.acquire(rate_key)
+            live_scope.__enter__()
+        except Exception as exc:
+            if live_scope is not None:
+                try:
+                    live_scope.__exit__(None, None, None)
+                except Exception:
+                    pass
+            _record_pre_run_failure(state, resolved_provider, exc)
+            return False
+
     state["_trial_in_progress"] = True
-    previous = {
-        "result": state.get("result"),
-        "result_mode": state.get("result_mode"),
-        "trial_status": state.get("trial_status"),
-        "trial_id": state.get("trial_id"),
-        "audit_artifacts": state.get("audit_artifacts"),
-        "audit_bundle": state.get("audit_bundle"),
-        "error": state.get("error"),
-        "error_category": state.get("error_category"),
-        "selected_fact": state.get("selected_fact"),
-    }
     state.result = None
-    state.result_mode = provider
+    state.result_mode = resolved_provider
     state.trial_status = "running"
     state.trial_id = None
     state.audit_artifacts = {}
@@ -209,7 +326,14 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
     try:
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            client = llm.make_client(provider)
+            if is_live:
+                client = llm.make_client(
+                    resolved_provider,
+                    secrets=secrets,
+                    timeout=limits.request_timeout_seconds,
+                )
+            else:
+                client = llm.make_client("mock")
             try:
                 result = run_case(
                     client, client, root, seed=0,
@@ -217,7 +341,7 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
                 )
                 artifacts, bundle = _capture_audit(root)
                 state.result = result
-                state.result_mode = provider
+                state.result_mode = resolved_provider
                 state.trial_status = "completed"
                 state.trial_id = result.get("trial_id")
                 state.audit_artifacts = artifacts
@@ -228,7 +352,7 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
             except Exception as exc:
                 artifacts, bundle = _capture_audit(root)
                 state.result = None
-                state.result_mode = provider
+                state.result_mode = resolved_provider
                 state.trial_status = "failed"
                 state.trial_id = None
                 state.error = sanitize_error_text(
@@ -240,7 +364,7 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
     except Exception as exc:
         # Failure before the run scope could start (for example client configuration).
         state.result = None
-        state.result_mode = provider
+        state.result_mode = resolved_provider
         state.trial_status = "failed"
         state.trial_id = None
         state.error = sanitize_error_text(str(exc) or type(exc).__name__, limit=500)
@@ -248,6 +372,11 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
         state.audit_artifacts = {}
         state.audit_bundle = None
     finally:
+        if live_scope is not None:
+            try:
+                live_scope.__exit__(None, None, None)
+            except Exception:
+                pass
         with lock:
             captured_events = list(events)
         state.events = captured_events
@@ -321,6 +450,9 @@ __all__ = [
     "reset_trial",
     "execute_trial",
     "mode_label",
+    "is_live_mode",
+    "server_secrets",
+    "live_config_disclosure",
     "current_limits",
     "parse_session_json",
     "session_call_log",

@@ -1,260 +1,471 @@
-# Tribunal - Jon Snow case (TRB-JS-001)
+# Tribunal — Jon Snow case (TRB-JS-001)
 
-A multi-agent tribunal: 4 advocates argue independently, then 3 judges rule independently.
-Verdicts are **never merged**. The Python runtime and CLI use the standard library only
-(`pytest` for tests); the optional Streamlit interface requires the pinned dependencies in
-`requirements.txt` (`streamlit==1.64.0`, `plotly==6.5.0`).
+A reproducible, offline-verifiable multi-agent tribunal for the official TRB-JS-001 asset pack.
+Four advocates argue independently for the defense and prosecution; three judges then rule
+independently under distinct philosophical lenses. Verdicts are displayed **side by side and
+never merged** into a majority, winner or single official answer.
 
-```
-charge sheet -> Jon / Tyrion / Daenerys / Grey Worm   (4 separate calls)
-             -> Judge A Kant / B Mill / C Arendt       (3 separate calls, each sees all 4 arguments)
-             -> results.json + report.md + audit bundle (verdicts side by side, no overall verdict)
-```
+The runtime uses the Python standard library. The optional Streamlit interface adds only the
+pinned dependencies in `requirements.txt` (`streamlit==1.64.0`, `plotly==6.5.0`). The entire
+public demonstration and test suite run offline with zero provider calls.
 
-The Streamlit app (`python -m streamlit run streamlit_app.py`) presents the case as six
-sections — **Case Dossier, Live Courtroom, Arguments, Judicial Chamber, Research Lab, Audit
-Inspector** — with an explicit **curated synthetic offline demonstration** (fixed prewritten
-case text, not live generation), a read-only **recorded trial replay** viewer for approved,
-sanitized, completed live fixtures (currently an honest empty registry), live-provider
-confirmation and server-side call limits, descriptive interactive evidence references,
-separate judicial panels, an approved-source Plotly research dashboard and downloadable audit
-evidence. Opening or navigating the UI makes no model calls. See
-[docs/case-pack-compliance.md](docs/case-pack-compliance.md) for the requirement-to-code
-matrix and [docs/verification/turn-04b.md](docs/verification/turn-04b.md) for Turn 04B evidence.
+Offline CI workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) · Current status:
+[Turn 05 verification](docs/verification/turn-05.md) · Requirements:
+[case-pack compliance](docs/case-pack-compliance.md)
 
-## 0. Setup
+## Overview
 
-```bash
-unzip tribunal_project.zip && cd tribunal_project
-python3 --version            # 3.9+
-export TRIBUNAL_BASE_URL="<OpenAI-compatible base url, usually ends in /v1>"
-export TRIBUNAL_API_KEY="<key>"
-export TRIBUNAL_MODEL="<model id>"
-```
-For the web interface only, install the pinned dependencies:
-`python -m pip install -r requirements.txt` (the CLI/tests still work without Streamlit or
-Plotly installed).
-Alternatively, copy `.env.example` to `.env` and fill in the three values. The CLI loads `.env`
-from the current working directory; explicitly exported environment variables take precedence.
+TRB-JS-001 asks whether Jon Snow was justified in killing Daenerys Targaryen on purpose, judged
+only by what Jon knew at that moment and by what he could sensibly expect to happen next. The
+tribunal is a course exercise in structured moral and political judgment, not a live legal
+proceeding. Modern criminal law, novels, interviews, fan theories and post-decision events are
+excluded at the decision point unless the exercise leader clearly authorizes them.
 
-Set `TRIBUNAL_BASE_URL` to an API root ending in `/v1`, or to a full `/chat/completions` or
-`/responses` URL when the model requires that API family. The client supports both OpenAI Chat
-Completions and Responses request/response formats. OpenCode Muse Ember 1.1 uses
-`https://opencode.ai/inference/openai/v1/responses`; OpenCode Chat Completions models use
-`https://opencode.ai/inference/openai/v1/chat/completions`. Choose a model and endpoint listed
-together by the provider. OpenCode free-tier chat models reject requests from external clients with
-HTTP 403 even when the API key is valid; use an account eligible for external API use and a model
-available to it. See the
-[OpenCode inference API docs](https://opencode.ai/docs/console/api/inference/) for current model
-eligibility and endpoint details.
+The default public state is the **curated synthetic offline demonstration**: fixed prewritten
+text grounded in the official case pack, with zero model calls and explicitly unavailable
+token/cost figures. A live provider is optional and disabled by default. The read-only
+recorded-trial replay registry ships empty and honestly reports that no approved live fixture
+is available.
 
-Other examples include OpenRouter's OpenAI-compatible API, Gemini's OpenAI-compatible endpoint,
-vLLM on the HPC `http://<node>:8000/v1`, and Ollama `http://localhost:11434/v1`.
+## Key features
 
-For Gemini thinking models, set `TRIBUNAL_MAX_TOKENS=8192` and
-`TRIBUNAL_REASONING_EFFORT=low` if the model returns an empty answer. The token limit includes
-thinking and visible output for supported Gemini models. These settings can also be passed as
-`--max-tokens 8192 --reasoning-effort low` to a CLI command. Reasoning effort is only sent when
-configured; leave it unset for providers that do not support it.
+- **Seven independent agents** — four advocates and three judges, each with a separate prompt,
+  role profile and context boundary.
+- **Provider-independent live configuration** — Google Gemini is the default live provider;
+  OpenRouter is a credential-isolated alternative; a generic OpenAI-compatible endpoint remains
+  available for controlled deployments.
+- **Fail-closed validation and review** — every structurally valid draft receives an
+  assignment-aware review before it is used or published; exhausted validation or a failed
+  review withholds the completed report.
+- **Bounded, auditable execution** — per-trial model-call caps, bounded retries, timeouts,
+  process-local rate/concurrency limits, duplicate-execution protection and sanitized partial
+  failure persistence.
+- **Public safeguards disabled by default** — live execution requires server-side enablement,
+  an allow-listed trusted operator identity and explicit confirmation; no UI control can bypass
+  these server checks.
+- **Honest evidence and synthetic labels** — agreed facts, role-profile admissions, inferences,
+  predictions, counterfactuals and human-verification status are distinguished explicitly.
+- **Six-section Streamlit interface** — Case Dossier, Live Courtroom, Arguments, Judicial
+  Chamber, Research Lab and Audit Inspector.
+- **Offline reproducibility** — pinned requirements, a mock-only CI workflow, schema-v2
+  provenance, manifest checksums, safe audit ZIP export and historical artifact preservation.
 
-Free dry run of everything, no API: add `--provider mock` to any command, or
-`EXTRA="--provider mock"`. In CLI/web mock mode the client returns the **curated synthetic
-prewritten demonstration** (`curated-synthetic-demo-v1`, zero provider calls, tokens/cost
-explicitly unavailable); the lightweight `MockClient` remains for plumbing/tests and the
-Research Lab's labelled synthetic experiment demonstration. Tests: `pip install pytest && pytest tests/`.
-`scripts/run_all.sh` now requires an explicit provider in `EXTRA`; live batch execution also
-requires `ALLOW_LIVE=1`, otherwise it exits 2 before starting Python. Case execution enforces
-bounded retries and server-side model-call caps (`TRIBUNAL_MAX_RETRIES`, default 2, max 5;
-`TRIBUNAL_MAX_MODEL_CALLS`, default 60, max 500).
+## Architecture and data flow
 
-## 1. One command for everything
-
-```bash
-# Offline dry run of all six steps (explicit mock provider):
-OUT=runs/exp1 N_RUNS=5 REPS=10 EXTRA="--provider mock" ./scripts/run_all.sh
-
-# Intentionally live batch run (spends provider calls):
-ALLOW_LIVE=1 OUT=runs/exp1 N_RUNS=5 REPS=10 GRADER_MODEL=<stronger-model-id> \
-  EXTRA="--provider openai" ./scripts/run_all.sh
+```text
+official charge sheet + role profiles
+        |
+        +--> Jon Snow (defense) ──┐
+        +--> Tyrion Lannister ────┤  four parallel advocate calls
+        +--> Daenerys Targaryen ──┤  structured validation + assignment review
+        +--> Grey Worm ───────────┘  (never see another advocate's draft)
+        |
+        +--> Judge A (Kant-inspired)  ──┐
+        +--> Judge B (Mill-inspired)  ──┤  three parallel judge calls
+        +--> Judge C (Arendt-inspired) ─┘  each sees all four arguments in recorded order
+                                          structured validation + assignment review
+                                          (never sees another judge's ruling)
+        |
+        +--> results.json + report.md + manifest/metrics/context/call log/evidence trace
+             three separate verdicts; no merged or majority verdict
 ```
 
-## 2. Step by step
+A first-pass success uses 14 calls per case (seven drafts and seven assignment reviews); retries
+add calls. Judges see the same charge sheet and all four arguments in a recorded order, never
+another judge's ruling. Model-visible prompts contain no routing metadata such as `[ROLE:...]`;
+mock routing is out-of-band.
 
-| # | Command | What it answers | Calls (approx.) |
-|---|---------|-----------------|-----------------|
-| 1 | `python -m tribunal run --repeat 5 --shuffle --out runs/exp1` | The basic case, 5 independent runs | 70 |
-| 2 | `python -m tribunal stability --run <run1> -n 10` | Judge disagreement and consistency | 30 |
-| 3 | `python -m tribunal order --run <run1> -n 10` | Advocate order effect | 30 |
-| 4 | `python -m tribunal ablation --run <run1> -n 5` | Judge prompt ablation: full / no_questions / name_only / anonymous bare | 60 |
-| 5 | `python -m tribunal persona --runs runs/exp1/2* --out runs/exp1/evals` | Persona fidelity | 35 |
-| 6 | `python -m tribunal facts --runs runs/exp1/2* --out runs/exp1/evals` | Fact discipline | 35 |
+## Case record and evidence restrictions
 
-`<run1>` is the first folder in `runs/exp1/` (names start with a timestamp).
-Use `--advocate-model`, `--judge-model`, `--grader-model` to give each role a different model.
-Stability tests need temperature above 0 (default is 0.7); graders default to 0.
+Case inputs are Python transcriptions in `tribunal/facts.py` and `tribunal/profiles.py`; editing
+the Word asset pack alone does not change runtime prompts. Chronological decision-time evidence
+restrictions take precedence over character background and later events.
 
-## 3. Where the results land
+- **Agreed facts** are F1–F8 from ASSET 01. Original fact text is preserved verbatim; descriptive
+  UI titles (`FACT_TITLES`) are presentation labels only.
+- **Six open questions** guide argument and judgment: Urgency, Necessity, Authority, Motive,
+  Proportion and Responsibility.
+- **Prohibited sources** remain disabled unless the exercise leader explicitly authorizes them:
+  novel-only events, interviews, fan theories and modern criminal law. The asset pack's
+  leader-exception sentence is retained in `tribunal/facts.py`.
+- **Uncertainty labels**: predictions, guesses, assumptions, counterfactual alternatives and
+  unverified motivations must be labeled where they appear. Hindsight and later outcomes never
+  justify the decision.
+- **Validation boundary**: deterministic checks detect malformed structure, bad fact IDs, wrong
+  types, closing length, Arendt slogan use and marker-based evidence leads. They do **not** prove
+  that a cited fact semantically supports a claim; that remains a human/reviewer judgment.
 
-```
-runs/exp1/<run>/report.md                      verdict table, rulings, arguments
-runs/exp1/<run>/results.json                   role records with schema-v2 provenance
-runs/exp1/<run>/call_log.jsonl                 incremental per-call lifecycle log
-runs/exp1/<run>/context.json                   exact sanitized model-visible inputs per call
-runs/exp1/<run>/isolation_report.json          ISO-01..09 context-isolation checks
-runs/exp1/<run>/evidence_trace.json            F1..F8 trace and claim reverse lookup
-runs/exp1/<run>/metrics.json                   timings, calls, reported usage, citations
-runs/exp1/<run>/manifest.json                  artifact checksums and provenance
-runs/exp1/<run>/experiments/stability.md       (+ .json)
-runs/exp1/<run>/experiments/order_effect.md
-runs/exp1/<run>/experiments/ablation.md
-runs/exp1/evals/persona_fidelity.md            (+ .json)
-runs/exp1/evals/fact_discipline.md
-```
-Failed or partial runs keep available audit artifacts and individual role records but do not
-write `results.json` or `report.md`. Verify artifact integrity with
-`tribunal.audit.verify_manifest(run_dir)` and create a safe ZIP with
-`tribunal.audit.export_audit_bundle(run_dir, out_path)`. See
-[docs/runtime-audit.md](docs/runtime-audit.md) for artifact schemas and limits.
-In a normal case run, each structurally valid argument or ruling receives a separate asset-pack review by the same role model at temperature 0. The reviewer sees the assignment, original input and one draft. It checks evidence (including individual predictions), role obligations, and the substance of the required fields. Findings go back to the author for revision. Each role JSON retains the review and validation attempts. Exhausted validation stops the case before a final report is written.
+## Evidence attribution corrections
 
-A first-pass success uses 14 calls per case (seven drafts and seven reviews). Retries add calls. The three judge experiments measure the supplied prompt variants directly without the case review step. Mock reviews exercise the workflow with fixed responses. Live reviews express model judgments and can miss violations.
+Turn 05 audited curated claims and admissions against the official pack and corrected mappings
+that attached unrelated fact IDs merely to keep citations non-empty:
 
-## 4. How each experiment works
+| Curated item | Correction |
+|---|---|
+| Tyrion "betrayed Varys" | Marked as a role-profile admission/instruction, not F5 evidence. |
+| Tyrion "helped raise Daenerys" | Marked as a role-profile admission/instruction, not F5 evidence. |
+| Tyrion "repeatedly misjudged her" | Marked as a role-profile admission/instruction, not a forced F4/F5 citation. |
+| Grey Worm grief/loyalty bias | Marked as a role-profile admission/instruction, not F3/F8 evidence. |
+| Daenerys "unarmed" claim | Marked as a role-profile admission/instruction, not F6 evidence. |
+| F6 descriptive title | Corrected to "Alone, with no trial or warning" without changing `FACTS["F6"]` text. |
 
-1. **Judge disagreement.** `stability` repeats the same input; reports each judge's verdict counts,
-   how often all three agree, pairwise agreement and the joint verdict patterns.
-2. **Order effects.** `order` shows the same four arguments in different orders and checks if verdicts move.
-3. **Persona fidelity.** `persona` has a grader model check the "Must admit" / "Must not" rules
-   (Tyrion's own responsibility, Grey Worm not defending the prisoner executions, and so on) and the
-   judges' "Limits". Rubrics live in `tribunal/evals.py`.
-4. **Fact discipline.** `facts` has a grader list every factual or predictive claim and label it:
-   record, series-supported, labeled guess, unlabeled guess, invented, out-of-bounds, hindsight.
-   A keyword scan for novels/interviews/fan theories/criminal law runs automatically as well.
-5. **Ablation.** `ablation` compares four judge prompts: `full` (profile + books + question
-   block), `no_questions` (question block removed), `name_only` (judge name/title only) and
-   `bare` (anonymous generic judge whose model-visible prompt is identical across all three
-   judge slots). Model-visible prompts contain no routing metadata; mock routing is out of band.
-   `INVALID` outputs are excluded from valid counts, rates, agreement and majority; a majority
-   needs at least 2 valid observations per judge, and ties/unavailable states are explicit.
+Structured admissions now record a `basis` (`agreed_fact` or `role_profile_instruction`), an
+`evidence_class`, and `support_status: unverified_semantic`. Profile instructions are explicitly
+marked `not_independent_evidence: true` and keep `facts: []`; they are mandatory instructions to
+the advocate, not independent evidence. Required charge-sheet citations on substantive advocate
+points and judicial reasons remain intact. Citation support is **unverified semantic support**
+until independent human review, not proof.
 
-## 5. Honest limits
+## Synthetic integrity and human verification
 
-- Graded experiments (3, 4) depend on the grader model. Use a strong, different model and hand-label
-  about 20 graded items to report grader agreement. New evaluation artifacts warn when the
-  grader model matches the generator model and recommend human checking; human calibration
-  templates exist in `tribunal/calibration.py` but no human labels are recorded yet.
-- Context-isolation checks inspect captured model-visible inputs and provenance only; they do not
-  prove internal model independence or semantic fairness. Evidence trace records citation links
-  and label leads only; semantic support remains unverified until human review.
-- Deterministic secret redaction covers known credential patterns and never persists hidden
-  reasoning/CoT, request headers or provider response bodies; it cannot guarantee detection of
-  arbitrary private text. Manifest checksums prove artifact integrity, not reproducible live
-  generation.
-- With few repeats, rates are rough. Report counts (e.g. 7/10), not only percentages. Rates
-  require at least 2 valid observations and invalid outputs are excluded, not counted as verdicts.
-- Mock and curated synthetic runs only prove offline plumbing/presentation, never empirical
-  model quality; never report mock numbers as results. `--provider mock` uses fixed prewritten
-  synthetic case text with honest zero-call/unavailable usage metadata; it is not live model
-  generation or semantic proof. Recorded replay accepts only approved sanitized completed live
-  fixtures; none are registered by default.
-- Historical runs/evals predate schema-v2 provenance and may contain old prompt markers; new
-  reports label legacy artifacts as legacy/unreviewed without reinterpreting their values.
+The runtime keeps four things explicitly separate:
 
-## Files
+1. **Synthetic/prewritten content** — the curated offline demonstration (`tribunal/demo.py`) is
+   fixed text, not live model generation. Metadata records `kind: curated_prewritten`,
+   `provider_calls: 0`, `live_calls: false`, zero-cost/token unavailability and
+   `support_status: unverified_semantic`.
+2. **Simulated review** — curated/mock review responses set `simulated: true`,
+   `review_type: simulated_synthetic`, `semantic_approval: false` and
+   `human_verification: not_performed`. A structural `reviewed: true` gate result never implies
+   semantic approval.
+3. **Model-generated review** — a live provider review is `model_assignment_review`; it is still
+   not human verification and can miss violations.
+4. **Human verification** — not performed in this repository's default artifacts. Research and
+   audit displays state `human_verification: not_performed`; no human labels are fabricated.
 
-```
-tribunal/facts.py         charge sheet, facts F1..F8, descriptive UI titles, evidence rules
-tribunal/profiles.py      4 advocate + 3 judge profiles (copied from the pack)
-tribunal/prompts.py       prompt builders (judge variants: full / no_questions / name_only / bare)
-tribunal/llm.py           OpenAI-compatible client, lightweight mock, sanitized errors/JSON
-tribunal/demo.py          curated synthetic prewritten demo client + honest provenance metadata
-tribunal/recorded.py      read-only approved/sanitized live fixture loader with integrity gates
-tribunal/research_sources.py  approved-source allow-list and bounded hardened discovery
-tribunal/validate.py      structural and evidence validators/warnings
-tribunal/pipeline.py      orchestration, retries, review gates, partial failure persistence
-tribunal/audit.py         trial audit writer, context/call log capture and finalization
-tribunal/audit_analysis.py  isolation checks, evidence trace and runtime metrics
-tribunal/audit_bundle.py  manifest checksums, integrity verification and safe ZIP export
-tribunal/calibration.py   human-review calibration templates and agreement helpers
-tribunal/experiments.py   stability, order effect, ablation (valid-only metrics)
-tribunal/evals.py         persona fidelity and fact discipline (LLM-graded + provenance)
-tribunal/provenance.py    schema-v2 provenance, prompt hashes, safe config snapshots
-tribunal/report.py        markdown reports (case, experiments, legacy labels)
-tribunal/cli.py           command line
-tribunal/safeguards.py    execution limits, bounded retries, call budget, live-confirmation guard
-tribunal/ui/              six-section Streamlit UI: theme, components, state, dossier, courtroom,
-                          arguments, chamber, research (Plotly dashboard), audit_inspector
-scripts/run_all.sh        runs everything (requires explicit provider; ALLOW_LIVE=1 for live)
-.streamlit/config.toml    dark palette and disabled usage-stat gathering (secrets stay ignored)
-requirements.txt          pinned Streamlit 1.64.0 and Plotly 6.5.0 for the optional web UI
-tests/test_pipeline.py    baseline pytest suite (mock model)
-tests/test_turn02_regressions.py  Turn 02 correctness regressions
-tests/test_turn03_runtime_audit.py  Turn 03 runtime audit bundle regressions
-tests/test_turn03_isolation_evidence.py  Turn 03 isolation/evidence regressions
-tests/test_turn04_safeguards_ui.py  Turn 04 safeguards, labels and figure helpers
-tests/test_turn04_app.py  Turn 04 AppTest coverage of the six-section UI
-tests/test_turn04b_refinement.py  Turn 04B curated demo, recorded replay and compliance tests
-tests/test_turn04b_ui_security.py  Turn 04B UI, navigation, evidence and research-security tests
-fixtures/recorded/        approved recorded-trial registry (empty index.json + README process)
-docs/runtime-audit.md     artifact schemas, execution flow, limits and verification commands
-docs/case-pack-compliance.md  requirement-to-implementation/test matrix for Assets 01-08
-docs/verification/turn-04.md  Turn 04 commands, results, browser checks and limitations
-docs/verification/turn-04b.md  Turn 04B commands, results, browser checks and limitations
+Deterministic mock experiments and evaluations are labeled `synthetic: true`,
+`empirical_measurement: false`, `evidence_class: synthetic_deterministic_demo` and
+`human_verification: not_performed`. They demonstrate plumbing and presentation; they must not
+be reported as empirical model measurements, model quality or semantic ground truth.
+
+## Quick start — offline demonstration
+
+Run from the project root. The offline mock provider needs no credentials, reads no `.env` and
+makes no network calls.
+
+```sh
+# Full offline test suite (no provider calls)
+PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
+
+# Single offline synthetic case
+TMP=$(mktemp -d)
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal run --provider mock --out "$TMP/runs"
+
+# Interactive six-section UI (no credentials required)
+python -m streamlit run streamlit_app.py
 ```
 
-## Streamlit interface
+In the UI, opening or navigating sections makes **zero model calls**. Click **Run offline
+synthetic demonstration** to execute the curated prewritten demo; its text, structural status
+and simulated-review limitation are displayed explicitly.
 
-Install with `python -m pip install -r requirements.txt` and start the app with
-`python -m streamlit run streamlit_app.py` (offline demonstration is available without any
-provider configuration). The dark, serif-headed UI has six sections in the sidebar:
+## Provider configuration and switching
 
-- **Case Dossier** — exact charge-sheet question first, four overview metrics (`4 advocates`,
-  `3 judges`, `8 agreed facts`, `6 open questions`), primary actions directly below it
-  (explore evidence, run the curated synthetic offline demonstration, configure live Tribunal),
-  official evidence restrictions, descriptive F1–F8 fact titles preserving original text, six
-  open questions, seven participants and three frameworks/books.
-- **Live Courtroom** — four advocate cards and three judge cards driven by real pipeline
-  events; unavailable technical metrics are hidden until execution and actual
-  validation/review/attempt status is shown after a run. Restrained defense/prosecution/gold
-  accents distinguish panels. The curated synthetic demo is clearly labelled prewritten/not
-  live; a live run requires selecting **Live provider**, reading the displayed minimum 14
-  model calls before retries and server caps, and checking an explicit confirmation; nothing is
-  sent before that. Failed runs expose sanitized audit evidence and never silently fall back to
-  mock output. A read-only **Recorded trial replay** section loads only approved, sanitized,
-  completed live fixtures from `fixtures/recorded/index.json` with manifest checksum checks and
-  zero model calls; with none registered it shows an honest empty state and import process.
-- **Arguments** — defense (Jon, Tyrion) vs prosecution (Daenerys, Grey Worm): position, three
-  points, evidence references that open the exact agreed fact card, mandatory admissions,
-  six open-question responses, tone, strongest opposing argument, response, doubt, closing and
-  actual word count, with an optional comparison view. Empty state links directly to the
-  offline synthetic demonstration.
-- **Judicial Chamber** — three separate independent panels (Kant / Mill / Arendt) with verdict,
-  principle, reasons, citations, objection, answer, doubt, assigned questions and limits
-  application when recorded. No merged verdict, majority ruling, winner or consensus is shown.
-  Empty state links directly to the offline synthetic demonstration.
-- **Research Lab** — server-approved read-only source selector (no filesystem path input),
-  hardened discovery with resolved-path containment, symlink rejection and size/depth/entry
-  bounds, and friendly experiment/model/sample/provenance metadata without absolute paths.
-  Plotly charts read compatible saved schema-v2 artifacts (stability, order effect, ablation,
-  persona fidelity, fact discipline, performance) with explicit missing/legacy/unreviewed
-  labels and JSON/text expanders. An explicit button generates a clearly labelled synthetic
-  mock demonstration in a temporary directory, displayed separately and never combined with
-  saved measurements; it makes no live calls and never mutates saved runs.
-- **Audit Inspector** — eight tabs covering Execution overview, sanitized context
-  prompts/hashes, searchable call log, ISO-01–ISO-09 isolation checks and limits, F1–F8
-  evidence explorer, validation/retries, manifest and downloads for genuinely available
-  artifacts (ZIP, report, results, context, call log, evidence trace, isolation report,
-  metrics, manifest). Empty state links directly to the offline synthetic demonstration;
-  downloads survive navigation and reruns within the browser session.
+Provider configuration is independent of client source code. The provider registry and resolver
+live in `tribunal/llm.py`; endpoint and credential rules are documented in
+[provider configuration](docs/provider-configuration.md).
 
-Session state is per-browser-session; **Start new trial** clears only session state without
-touching historical `runs/`. Never commit `.streamlit/secrets.toml`, `.env` or credentials.
+| Provider | Live base endpoint | Key variable | Model variable | Notes |
+|---|---|---|---|---|
+| `gemini` (default live) | Google Gemini OpenAI-compatible endpoint | `GEMINI_API_KEY` | `GEMINI_MODEL` | Managed endpoint; default live provider when enabled. |
+| `openrouter` | OpenRouter API | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Alternative; uses only its own credentials. |
+| `openai` (generic) | `TRIBUNAL_BASE_URL` | `TRIBUNAL_API_KEY` | `TRIBUNAL_MODEL` | Generic OpenAI-compatible endpoint; legacy variables preserved. |
+| `mock` | none | none | `curated-synthetic-demo-v1` | Offline synthetic demonstration; default public mode. |
 
-For Streamlit Community Cloud, select this repository and `streamlit_app.py` as the entry
-point and configure `TRIBUNAL_*` settings in the app's Secrets settings using TOML syntax.
-Public-deployment authentication, per-user rate limiting/cost caps and cloud secret-store
-verification are **not** implemented; do not expose a live-key deployment publicly without
-adding them. See [docs/verification/turn-04b.md](docs/verification/turn-04b.md),
-[docs/case-pack-compliance.md](docs/case-pack-compliance.md) and
-[docs/verification/turn-04.md](docs/verification/turn-04.md) for verification evidence, browser
-checks and remaining limitations.
+**Precedence:** explicit CLI/function override > process environment > Streamlit Secrets >
+default. The CLI preserves `.env` loading for live invocation only when `--provider` and
+`TRIBUNAL_PROVIDER` are not `mock`; Streamlit uses server-side Secrets. Never commit `.env`,
+`.streamlit/secrets.toml`, API keys or authorization headers.
+
+Switching provider requires configuration only, not source changes. Each provider reads only
+its own key/model variables; credentials are never cross-sent. Managed provider endpoints are
+fixed so environment values cannot redirect their credentials to another host. Unsupported
+parameters (for example `reasoning_effort` on OpenRouter) fail explicitly with a sanitized
+configuration error. See [docs/provider-configuration.md](docs/provider-configuration.md) for the
+complete variable table, alias list, precedence examples and live-switching rules.
+
+## Public demo and live execution safeguards
+
+The supported public deployment mode is `TRIBUNAL_PROVIDER=mock` with live execution disabled.
+Live paid execution is a separate, explicitly authorized operator state and is **disabled by
+default** unless enabled server-side.
+
+- **Server-side live enablement:** `TRIBUNAL_LIVE_ENABLED` must be explicitly truthy
+  (`true`, `1`, `yes`, `on`). Otherwise the UI returns `live_execution_disabled` before creating
+  any provider client. CLI live commands apply the same server policy.
+- **Allow-list and operator identity:** `TRIBUNAL_ALLOWED_OPERATORS` must be configured and the
+  server-supplied `TRIBUNAL_OPERATOR_ID` must match it (case-insensitive normalized). The app
+  rechecks authorization at execution time, not only while rendering controls.
+- **Explicit confirmation:** the UI requires selecting **Live provider**, checking the
+  confirmation box and clicking the enabled live-run control. Failed, unconfirmed or reset
+  states never silently fall back to mock output.
+- **Per-trial bounds:** default `TRIBUNAL_MAX_MODEL_CALLS=60` (hard cap 500; standard trial
+  minimum 14), `TRIBUNAL_MAX_RETRIES=2` (max 5), timeout `TRIBUNAL_REQUEST_TIMEOUT=180` seconds,
+  wall-clock cap `TRIBUNAL_MAX_TRIAL_SECONDS=900` seconds.
+- **Process-local rate/concurrency:** default 3 live trial starts per minute
+  (`TRIBUNAL_RATE_LIMIT_PER_MINUTE`, max 60) and 1 concurrent live trial
+  (`TRIBUNAL_MAX_CONCURRENT_TRIALS`, max 8). Duplicate clicks are guarded per browser session.
+- **Disclosure before spend:** the Live Courtroom shows the server-selected provider/model,
+  states the minimum 14-call disclosure and warns that provider charges may apply. It does not
+  claim pricing, availability or a cost estimate.
+- **Sanitized failures:** provider response bodies, credentials and authorization headers are
+  never persisted; partial role records remain while `results.json` and `report.md` are withheld.
+
+**Honest limits:** rate/concurrency limits are in-memory and per worker; they reset on restart,
+are not shared across replicas and do not replace a provider-side budget/spending ledger.
+Streamlit Community Cloud does not provide per-user login to this app. Keep live execution
+disabled on public deployments unless an external authenticated access layer and server-side
+spending controls restrict who can reach it. See [deployment guide](docs/deployment.md).
+
+## Deployment on Streamlit Community Cloud
+
+The public demo requires no secrets. Import the repository in Streamlit Community Cloud, select
+`streamlit_app.py` as the entry point and keep the app's Secrets without live credentials (or
+explicitly set `TRIBUNAL_PROVIDER = "mock"` and `TRIBUNAL_LIVE_ENABLED = "false"`). Public
+navigation and the offline demonstration make zero provider calls. `requirements.txt` remains
+compatible with Streamlit Community Cloud.
+
+For a controlled operator deployment, configure one provider's server-side key/model, an
+allow-list, trusted operator identity and explicitly set `TRIBUNAL_LIVE_ENABLED = "true"`. Use
+the placeholder-only templates [`.env.example`](.env.example) and
+[`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) as starting points; replace
+every placeholder. The complete steps, TOML template, precedence, cloud setting notes and
+shutdown instructions are in [docs/deployment.md](docs/deployment.md).
+
+## Recorded live-trial approval workflow
+
+Recorded replay is read-only and makes **zero model calls**. The default registry
+`fixtures/recorded/index.json` is empty, which renders an honest unavailable state rather than a
+fake trial. A fixture is displayed only if it was genuinely produced by an authorized live run,
+completed, reviewed, sanitized, approved by the exercise leader and registered with the exact
+manifest checksum.
+
+High-level workflow (exact commands and metadata in
+[fixtures/recorded/README.md](fixtures/recorded/README.md)):
+
+1. Run an explicitly authorized live trial and keep its completed schema-v2 output directory.
+2. Sanitize and manually review every artifact; deterministic redaction cannot prove arbitrary
+   private text is gone. Never include keys, headers, provider bodies or server paths.
+3. Obtain explicit approval from the exercise leader and record `approved_by`, `approved_at`
+   and `source_note`.
+4. Copy the fixture into a new directory under `fixtures/recorded/`, compute
+   `manifest_sha256`, and add the schema-v2 registry entry with `index.json`.
+5. Verify loader gates (`manifest_sha256`, `verify_manifest`, completed/live/reviewed/schema-v2
+   state and separate verdicts) and replay with zero model calls.
+
+## Experiments and evaluations
+
+Saved-run experiments and evaluations use explicit provider selection and schema-v2 provenance.
+Default temperature is 0.7 for case calls and 0 for graders/experiments unless specified. Every
+artifact records model identity, prompt variants/hashes, seed where supported, temperature,
+sample size, valid/invalid counts, review status, provider differences and same-model warnings.
+
+| Command | Purpose | Prompt/parameter controls |
+|---|---|---|
+| `stability` | Repeat judge calls on the same four arguments | Fixed arguments; judge model/temperature; sample size `-n`. |
+| `order` | Shuffle advocate order shown to judges | Fixed arguments; recorded orders; seed. |
+| `ablation` | Compare judge prompt variants | `full`, `no_questions`, `name_only`, `bare`; no merged verdict. |
+| `persona` | Grade advocate/judge profile adherence | Rubric items; grader model; same-model warning; worker bound. |
+| `facts` | Grade claim discipline | Record/series/invented/out-of-bounds/hindsight labels; keyword warnings. |
+
+`INVALID` outputs are excluded from valid counts, rates, agreement and majority. At least two
+valid observations are required for rates/majority; ties and unavailable data are explicit.
+Historical runs remain legacy/unreviewed and are never silently reinterpreted. No fabricated
+human labels or empirical findings exist. The full design, call estimates, sample-size rules,
+reporting template, same-model-bias cautions and human-review worksheet are in
+[evaluation methodology](docs/evaluation-methodology.md).
+
+## Command-line interface and batch runner
+
+```sh
+# Case run (offline mock shown); repeat/shuffle produce independent runs
+TMP=$(mktemp -d)
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal run --provider mock --repeat 2 --shuffle --out "$TMP/runs"
+RUN=$(ls -d "$TMP"/runs/2* | sort | head -n 1)
+
+# Saved-run experiments on the first recorded run
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal stability --provider mock --run "$RUN" -n 2
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal order --provider mock --run "$RUN" -n 2 --seed 0
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal ablation --provider mock --run "$RUN" -n 2
+
+# Evaluations over saved runs
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal persona --provider mock --runs "$TMP"/runs/2* --out "$TMP/evals"
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal facts --provider mock --runs "$TMP"/runs/2* --out "$TMP/evals"
+
+# Complete offline batch in a fresh temporary directory
+OUT="$TMP/batch" N_RUNS=1 REPS=2 ABL=2 EXTRA="--provider mock" ./scripts/run_all.sh
+```
+
+CLI provider choices are `gemini` (default live when omitted), `openrouter`, `openai` (generic
+`TRIBUNAL_BASE_URL`) and `mock`. `--advocate-model`, `--judge-model`, `--grader-model` override
+the role model and take precedence over `--model`. `--base-url` and `--api-key` apply only to
+the generic provider; managed providers reject redirected endpoints. `scripts/run_all.sh`
+requires an explicit provider in `EXTRA`; live batch execution additionally requires
+`ALLOW_LIVE=1` and the same server-side live policy (`TRIBUNAL_LIVE_ENABLED`, allow-list and
+operator identity).
+
+## Artifacts and audit bundle
+
+Each new case writes schema-v2 provenance, manifest checksums, runtime metrics and safety
+artifacts:
+
+```text
+runs/.../<run>/results.json          role records, attempts, review provenance, separate verdicts
+runs/.../<run>/report.md             side-by-side report; no merged verdict
+runs/.../<run>/manifest.json         artifact SHA-256 checksums and provenance
+runs/.../<run>/metrics.json          timings and reported usage; unavailable values are explicit
+runs/.../<run>/context.json          sanitized model-visible context per invocation
+runs/.../<run>/call_log.jsonl        incremental lifecycle log (generate/review/repair/failure)
+runs/.../<run>/evidence_trace.json   F1–F8 trace and claim reverse lookup
+runs/.../<run>/isolation_report.json ISO-01–ISO-09 context-isolation checks
+runs/.../<run>/experiments/*         stability, order_effect, ablation reports
+runs/.../evals/*                     persona_fidelity and fact_discipline reports
+```
+
+Failed runs preserve available sanitized partial evidence but do not write `results.json` or
+`report.md`. Verify integrity with `tribunal.audit.verify_manifest(run_dir)` and export a safe
+ZIP with `tribunal.audit.export_audit_bundle(run_dir, out_path)`. Checksums prove artifact
+integrity, not reproducible live generation or semantic truth. See
+[runtime audit reference](docs/runtime-audit.md).
+
+## GitHub Actions CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on `push` and `pull_request` on an
+Ubuntu runner with Python 3.14, pinned runtime/dev dependencies, `permissions: contents: read`,
+explicit `TRIBUNAL_PROVIDER=mock` and `TRIBUNAL_LIVE_ENABLED=false`, and **no provider
+credentials or `secrets.` expressions**. Steps cover syntax/undefined-name lint (`ruff` with
+critical error rules), offline pytest including Streamlit AppTest, an offline mock CLI batch
+smoke in a temporary directory, and an AppTest navigation smoke across all six sections.
+
+CI uses network only to install dependencies/actions; it makes no provider API calls. Action
+versions use major release tags, not pinned commit SHAs; environments requiring SHA pinning
+should review and pin them. No deployment job or paid credential is present.
+
+## Testing and reproducibility
+
+```sh
+# Full offline suite; includes AppTest and Turn 05 readiness regressions
+PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
+
+# Focused Turn 05 acceptance tests
+PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider tests/test_turn05_readiness.py
+
+# Critical syntax/undefined-name lint used by CI
+python -m ruff check --select E9,F63,F7,F82 tribunal tests streamlit_app.py
+```
+
+Tests never read `.env` or call the network. Turn 05 regressions cover Gemini/OpenRouter request
+construction, provider switching, missing keys, unsupported config, no credential cross-send,
+live-disabled default, unauthorized rejection, authenticated mocked-HTTP execution, bounded
+retries/call limits, attribution corrections, simulated-review labeling, human-verification
+distinctions, independent judgments, all seven context boundaries, replay integrity, redaction,
+frontend disclosure sections and offline mock batch behavior. No existing test was weakened.
+
+Clean-copy verification excludes ignored historical `runs/` artifacts so the suite proves the
+tracked source is self-contained. Historical `runs/` files are hash-checked before/after work
+and never overwritten or mass-edited. Reproducibility caveats and exact recorded outcomes are in
+[final verification](docs/final-verification.md) and [Turn 05 verification](docs/verification/turn-05.md).
+
+## Security and secret handling
+
+- Never commit `.env`, `.streamlit/secrets.toml`, API keys, authorization headers or provider
+  response bodies; they are gitignored and must never appear in prompts, reports, logs or ZIPs.
+- `LLMError` messages and persisted attempts contain only sanitized categories and redacted
+  messages. Provider HTTP error bodies are never read into persisted errors.
+- `LLMConfig` representations and provenance snapshots omit API keys; deterministic redaction
+  removes known key patterns but cannot prove arbitrary private text is absent.
+- Live execution is disabled by default and requires server-side policy, an allow-list and
+  explicit confirmation. Public demo mode is mock-only and credential-free.
+- `.gitignore` excludes `.env`, `.streamlit/secrets.toml` and generated `runs/`; only
+  placeholder-only public example files are tracked.
+- The Research Lab has no public free-form filesystem path input and reads only server-approved,
+  read-only sources with containment, symlink rejection and size/depth/entry bounds.
+
+## Documentation map
+
+| Document | Contents |
+|---|---|
+| [Case-pack compliance](docs/case-pack-compliance.md) | 16-slot page/reference traceability matrix, requirements, implementation, verification, status and remaining human/semantic verification. |
+| [Deployment guide](docs/deployment.md) | Streamlit Community Cloud demo, protected operator live mode, TOML Secrets template, safeguards and limitations. |
+| [Provider configuration](docs/provider-configuration.md) | Provider registry, endpoints, environment/Secrets keys, precedence, switching and error handling. |
+| [Evaluation methodology](docs/evaluation-methodology.md) | Controlled experiments, prompt variants, call estimates, valid/invalid handling, same-model bias and human-review worksheet. |
+| [Final verification](docs/final-verification.md) | Turn 05 red/green evidence, final suite, clean-copy/hash checks and remaining gaps. |
+| [Turn 05 verification](docs/verification/turn-05.md) | Commands, observed outputs, failing-first record and boundary notes. |
+| [Turn 05 development log](docs/development/turn-05.md) | Decisions, defects corrected, files and implementation details. |
+| [Requirements traceability](docs/requirements-traceability.md) | TRB requirement-to-code/test/evidence matrix. |
+| [Runtime audit reference](docs/runtime-audit.md) | Artifact schemas, context capture, redaction and integrity verification. |
+| [Recorded fixture process](fixtures/recorded/README.md) | Sanitization, approval, `manifest_sha256` registration and zero-call replay validation. |
+| [Audit trail](AUDIT_TRAIL.md) | Historical review record and per-turn work products plus content hashes. |
+| [Project context](CONTEXT.md) | Current architecture, configuration and remaining tasks. |
+| [Artifact inventory](docs/artifact_inventory.md) | Historical baseline file inventory and hashes. |
+
+## Project structure
+
+```text
+tribunal/                  standard-library runtime
+  facts.py profiles.py     charge sheet, F1–F8 and 7 role profiles
+  prompts.py validate.py   prompt builders and deterministic validators
+  llm.py safeguards.py     provider registry/client, execution policy and limits
+  pipeline.py audit*.py    orchestration, review gates, provenance, evidence and ZIP export
+  demo.py recorded.py      curated synthetic demo and approved replay loader
+  experiments.py evals.py  stability/order/ablation and persona/fact evaluations
+  research_sources.py      approved-source discovery with containment bounds
+  cli.py                   command-line entry point
+  ui/                      six-section Streamlit interface
+streamlit_app.py           Streamlit entry point
+tests/                     offline pytest suite incl. Turn 05 regressions
+scripts/run_all.sh         explicit-provider batch runner with live guard
+fixtures/recorded/         empty approved-fixture index and process README
+docs/                      deployment, methodology, compliance, verification and audit docs
+.github/workflows/ci.yml   offline, mock-only least-privilege CI
+requirements.txt           pinned Streamlit/Plotly runtime UI dependencies
+requirements-dev.txt       pinned pytest/ruff development tooling
+.env.example               placeholder-only local configuration example
+.streamlit/                theme config and placeholder-only secrets example
+```
+
+## Limitations and remaining verification
+
+- **No live provider call, live credential, deployment or paid request was exercised in Turn
+  05.** Request construction, auth headers, live-disabled rejection and a mocked-HTTP live UI
+  path were tested offline; real provider behavior, rate limits, billing/usage and failure
+  behavior remain unverified until an authorized operator runs them.
+- **No empirical model-quality claim and no human verification.** Curated text is synthetic
+  prewritten content; deterministic validation, marker warnings and simulated review are not
+  semantic approval, persona-fidelity proof or grader-accuracy evidence. Human semantic labels
+  and inter-rater calibration remain outstanding.
+- **Recorded fixtures are not present.** `fixtures/recorded/index.json` is empty; no fake live
+  fixture was created or registered. The first approved sanitized live run still requires an
+  operator and exercise-leader approval.
+- **Public safeguard limits.** Rate/concurrency limits are process-local in memory, not a
+  distributed spending ledger; there is no built-in user login in Streamlit Community Cloud.
+  Keep live execution disabled on public deployments unless external authentication and
+  provider-side budget controls are in place.
+- **Asset-pack pagination discrepancy.** The supplied Word document explicitly formats 12
+  pages, not 16. The compliance matrix covers all 16 required checklist slots while labeling
+  slots 13–16 as cross-check validation slots rather than inventing missing source pages.
+- **Accessibility.** Responsive AppTest/scripted viewport checks exist, but no formal
+  WCAG/axe or screen-reader audit has been completed.
+- **Future proposed work.** Manual per-draft approve/reject editing, durable cross-worker
+  rate/cost accounting, formal accessibility audit and committed baseline/model-revision
+  pinning remain proposed.
+
+## Turn 05 status
+
+Turn 05 implements final engineering and deployment readiness: provider-independent
+Gemini/OpenRouter/generic configuration, public-demo and operator safeguards, evidence
+attribution corrections, synthetic/simulated/human distinction labels, 16-slot asset-pack
+compliance review, offline mock CI and deployment docs, recorded-trial approval workflow and
+controlled evaluation methodology. All changes are uncommitted; historical `runs/` artifacts
+and the empty recorded registry remain unchanged. See
+[Turn 05 verification](docs/verification/turn-05.md) for exact commands, red/green outcomes,
+fresh-checkout smoke results and hash checks, and
+[requirements traceability](docs/requirements-traceability.md) for requirement status.
+
+## Ownership and provenance
+
+This is the TRB-JS-001 course exercise implementation. Historical baseline files were inventoried
+on 2026-12-21 by Codex; the initial review recorded that no commit was available to establish
+earlier historical authorship. The inventory and per-turn audit entries preserve that provenance
+rather than inventing author, license or institutional claims. Current changes remain
+uncommitted; no commit, push or deployment was authorized or performed.

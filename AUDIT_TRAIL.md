@@ -411,3 +411,96 @@ e66cebdcf4edeb01afa84472794a4adee697db946898f222ea5c82d6629d623e  tribunal/ui/co
 9f7d5c3df034e734ff273f45e24cbf7c00afd6316e476dc02790a3c5cdd25b99  tribunal/ui/sidebar.py
 a1b8b79e1f1fb1cb232e87c99fd0d9cf8b4453a2aaf5dce94ad05a527c10de3e  tribunal/validate.py
 ```
+
+## Build Turn 05 — Final Engineering and Deployment Readiness
+
+2026-12-23 · OpenCode implemented Turn 05 on top of Turn 04B (base commit `0bd99df`); all
+changes are uncommitted. Full commands, observed outputs, fresh-copy verification and
+limitations are in [Turn 05 verification](docs/verification/turn-05.md) and
+[final verification](docs/final-verification.md); decisions and files are in the
+[Turn 05 development log](docs/development/turn-05.md); requirement rows TRB-25–TRB-32 are in
+[requirements traceability](docs/requirements-traceability.md); the 16-slot matrix is in
+[case-pack compliance](docs/case-pack-compliance.md). No commit, push, deployment, `.env` read
+or live provider call was made.
+
+- **Work products.** Added provider-independent registry/configuration for Gemini (default
+  live), OpenRouter, generic OpenAI-compatible and offline mock with explicit > environment >
+  Streamlit Secrets > default precedence, fixed managed endpoints, credential isolation,
+  unsupported-parameter rejection and keyless snapshots ([llm.py](tribunal/llm.py),
+  [cli.py](tribunal/cli.py), [scripts/run_all.sh](scripts/run_all.sh)); execution-time
+  public safeguards with live disabled by default, operator allow-list, explicit confirmation,
+  bounded calls/retries/timeouts, process-local rate/concurrency limits, duplicate-run guard
+  and sanitized failures ([safeguards.py](tribunal/safeguards.py), [ui/state.py](tribunal/ui/state.py),
+  UI modules); evidence-attribution corrections for profile-required admissions and corrected
+  F6 title without altering fact text ([demo.py](tribunal/demo.py), [facts.py](tribunal/facts.py),
+  [validate.py](tribunal/validate.py)); explicit synthetic/prewritten, simulated-review,
+  model-review and human-verification distinctions persisted across pipeline, audit, reports,
+  experiments, evaluations and UI ([pipeline.py](tribunal/pipeline.py), [audit.py](tribunal/audit.py),
+  [report.py](tribunal/report.py), [experiments.py](tribunal/experiments.py),
+  [evals.py](tribunal/evals.py), [prompts.py](tribunal/prompts.py)); offline mock-only CI,
+  placeholder-only examples, dev requirements and documentation updates
+  ([.github/workflows/ci.yml](.github/workflows/ci.yml), [.env.example](.env.example),
+  [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example),
+  [requirements-dev.txt](requirements-dev.txt), [README.md](README.md),
+  [docs/deployment.md](docs/deployment.md), [docs/provider-configuration.md](docs/provider-configuration.md),
+  [docs/evaluation-methodology.md](docs/evaluation-methodology.md),
+  [docs/final-verification.md](docs/final-verification.md),
+  [docs/verification/turn-05.md](docs/verification/turn-05.md),
+  [fixtures/recorded/README.md](fixtures/recorded/README.md), [CONTEXT.md](CONTEXT.md),
+  [docs/development/turn-05.md](docs/development/turn-05.md),
+  [docs/requirements-traceability.md](docs/requirements-traceability.md),
+  [docs/case-pack-compliance.md](docs/case-pack-compliance.md)).
+- **Failing-first and final results.** New `tests/test_turn05_readiness.py` (18 tests): initial
+  red baseline `18 failed in 7.08s` (`/tmp/turn05_red.log`); first implementation pass
+  `7 failed, 11 passed in 4.02s` (`/tmp/turn05_green1.log`); pre-final-docs suite `130 passed,
+  2 failed in 41.12s` (missing docs only); final targeted `18 passed in 7.66s`; final clean-env
+  offline suite `132 passed in 45.40s` (`/tmp/turn05_full_final.log`); fresh source copy excluding
+  ignored `runs/`/`.env` `132 passed in 36.77s` (`/tmp/turn05-fresh.0pPcPU/fresh.log`). No prior
+  test assertion was weakened.
+- **Smoke, lint, integrity and boundary.** Seven offline mock CLI/batch/experiment/evaluation
+  commands in a fresh temp directory exited `0`, preserved three separate verdicts, recorded 14
+  call-log entries, manifest verification passed and synthetic/non-empirical flags were present.
+  Critical Ruff check passed; live-disabled guard exited `1` with sanitized text and no artifacts;
+  historical `runs/` 137/137 SHA-256 baseline checks OK. No live provider call, deployment or
+  human verification occurred; rate/concurrency limits are process-local; approved recorded
+  fixtures remain absent; supplied asset `.docx` formats 12 pages, so matrix slots 13–16 are
+  labeled cross-check slots rather than invented pages.
+- **Content hashes (changed/new files excluding this audit file).**
+
+```text
+6f29173a8cb2a734ebdacd6cb72055fbac6ca50a5a03ddf3e75d8d10e182becb  .env.example
+fca204e61fa389fa2f6619d07b8e91f8d884da06b167b0eb7c6cc38e71c01bcc  .github/workflows/ci.yml
+e1fdf37e3ea5ccd90f19e7f4f016bf3f28a301b40b3f7ff99d3a7313a96d30de  .streamlit/secrets.toml.example
+1421b4feb6e8a0499d0f44c61c093327bbcb6a55279679bf288a79ff11782cef  CONTEXT.md
+11aa9a98fc7d141155925ed9d9d78454236a3c2ab962eb3170ccf07133c015ea  README.md
+4facff09bcbc54c89702d7cc8b3aae4099ab061d6eb61342c8a52e13063d3213  docs/case-pack-compliance.md
+6e27eac845b93989ce967f91f68d3f238205035955bd377b233ce4733fb05ab7  docs/deployment.md
+f6587048a85e4723d33fbbdadb50618b0603453b3d2f0d4e29b8131112a437bf  docs/development/turn-05.md
+0dec8a410af5d5b60e46af8ec36fca27b522186411ea4fb00ecddcdc9bc30d44  docs/evaluation-methodology.md
+35f5cf876fb836ee092b72e3a3a900b984b3b12d2ca9530bb177c46c1ce311c6  docs/final-verification.md
+f8920b8a4455cd5a5ce9d8ae6023b389fcfb2d681bc647405f5b774e0a131eef  docs/provider-configuration.md
+ad56b3879aa9ce77faad429918e3cf29e8a2c45095e721298b15edcc68afabf3  docs/requirements-traceability.md
+9107ddcd199ba7ca04fada61faee3a68bb1a782180d72a52906ffd1f66a6f76d  docs/verification/turn-05.md
+9effd7f8bcb4f46f9a9493e354bf055bd0c5403c6d67a7528e2e20559d042291  fixtures/recorded/README.md
+026c5434547609cfa09758f49cb6c67ddef3b29755da111b9f4fa95426288c74  requirements-dev.txt
+5af828945e89a34594c56844badb9b7d2e885e38bf77aa5871b65c6452efbb6e  scripts/run_all.sh
+9f6829703cd7ee7a311475c736e4f6d2b59ebdd9e316deb8db9878460a739b04  tests/test_turn05_readiness.py
+e718f300f93837971510b0b19d45cb53488a839d7b63f37d538550ff82c7be0a  tribunal/audit.py
+7bd1e1f6eda385d7344e29a6f7c2a4be1d87fa4de087aac1c1725261bb07bd20  tribunal/cli.py
+7066939341d1aea472b23e338e28e99a2432ba05ede6b95c5442a3dcb98a9d2b  tribunal/demo.py
+d5a466f96b4904b71b593ce551ee7ed9f87f9e883378b09644dfc3bf279869a3  tribunal/evals.py
+86b1566c0d64ac8909815fc7e48c5a10981fbacf6ce9d4cb5599de8e102a2b63  tribunal/experiments.py
+8722225c5cc296f900c76806f48edbb1749cc81b15c9fa758a12cac53a936166  tribunal/facts.py
+4c6c9170cb5572686f3d9cd4623ec1b1cf9ad7be3fd62a99cd2334fdc9a258b3  tribunal/llm.py
+a2e2c5ec698d3489a053e05a138ad3e9a15ca670b7bccbaa8b9437a3b47d7133  tribunal/pipeline.py
+ab1afa78bdde409eb8ddf23adffd1610e3681fca64fac00ea97e1e7342e25a73  tribunal/prompts.py
+4addd45acc670c66951ce85ef9a5461a2384cab0fc22974bc3a741c85462010e  tribunal/report.py
+0c48a5f6a94dd4896b69460c98d9dbd1ce918e164baaa5cdc999a63a03839226  tribunal/safeguards.py
+0c3de2141343d19f710876afa9fc9e7fc9392ded68287af3dde446e55e96e745  tribunal/ui/audit_inspector.py
+5c0694b2e5a88ddf5a7c825364757fd05754e8b3e6d87b2f91e02020ec66bfc3  tribunal/ui/chamber.py
+acd3ea7155e6cb2b645c0a40b16b25d9256effc6359354aeaaba697e9cb60174  tribunal/ui/courtroom.py
+01e5347e30420d1ed215ea769badf3f7669bf7b862883dd6a3697654639fca78  tribunal/ui/research.py
+dbb31ee386e2a0902869d39a5cc04d093fbb5af05c1a9686f9cdab808d948383  tribunal/ui/sidebar.py
+95e6fa52195495f9554f8dc058806c43a580949adaf454741e38e59070701083  tribunal/ui/state.py
+003e8c1406d7de8110d1a1c972a027d8a7406bfd67616d915c788ed82384d7a6  tribunal/validate.py
+```

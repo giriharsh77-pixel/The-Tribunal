@@ -101,6 +101,117 @@ def _infer_mock_route(system: str, user: str) -> Optional[Tuple[str, str]]:
     return None
 
 
+DEFAULT_LIVE_PROVIDER = "gemini"
+
+PROVIDER_REGISTRY = {
+    "gemini": {
+        "label": "Google Gemini",
+        "execution_mode": "live",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "api_key_vars": ("GEMINI_API_KEY",),
+        "model_vars": ("GEMINI_MODEL",),
+        "key_required": True,
+        "supported_parameters": ("temperature", "max_tokens", "reasoning_effort", "timeout"),
+    },
+    "openrouter": {
+        "label": "OpenRouter",
+        "execution_mode": "live",
+        "base_url": "https://openrouter.ai/api/v1",
+        "api_key_vars": ("OPENROUTER_API_KEY",),
+        "model_vars": ("OPENROUTER_MODEL",),
+        "key_required": True,
+        "supported_parameters": ("temperature", "max_tokens", "timeout"),
+    },
+    "openai": {
+        "label": "OpenAI-compatible endpoint",
+        "execution_mode": "live",
+        "base_url": "",
+        "base_url_vars": ("TRIBUNAL_BASE_URL",),
+        "api_key_vars": ("TRIBUNAL_API_KEY",),
+        "model_vars": ("TRIBUNAL_MODEL",),
+        "key_required": False,
+        "supported_parameters": (
+            "temperature", "max_tokens", "reasoning_effort", "timeout", "base_url",
+        ),
+    },
+}
+
+LIVE_PROVIDERS = tuple(PROVIDER_REGISTRY)
+_PROVIDER_ALIASES = {
+    "google": "gemini",
+    "google_gemini": "gemini",
+    "openai_compatible": "openai",
+    "openai-compatible": "openai",
+    "generic": "openai",
+    "compatible": "openai",
+    "openrouter.ai": "openrouter",
+    "mock": "mock",
+    "offline": "mock",
+}
+
+
+def normalize_provider(name: str) -> str:
+    """Normalize a user/server-supplied provider name without leaking values."""
+    raw = str(name or "").strip().lower()
+    if not raw:
+        return DEFAULT_LIVE_PROVIDER
+    return _PROVIDER_ALIASES.get(raw, raw)
+
+
+def _mapping_lookup(key: str, env, secrets) -> str:
+    """Lookup precedence for one key: environment then Streamlit Secrets."""
+    if env is not None:
+        value = env.get(key)
+        if value not in (None, ""):
+            return str(value)
+    if secrets is not None:
+        value = secrets.get(key)
+        if value not in (None, ""):
+            return str(value)
+    return ""
+
+
+def resolve_provider_name(explicit: Optional[str] = None, *, env=None,
+                          secrets=None) -> str:
+    env_map = os.environ if env is None else env
+    if explicit not in (None, ""):
+        name = str(explicit)
+    else:
+        configured = _mapping_lookup("TRIBUNAL_PROVIDER", env_map, secrets)
+        if configured:
+            name = configured
+        else:
+            # Gemini remains the default live provider. Preserve legacy generic
+            # deployments that only configure TRIBUNAL_BASE_URL / TRIBUNAL_MODEL /
+            # TRIBUNAL_API_KEY without any Gemini settings; never auto-switch to
+            # OpenRouter or another paid provider.
+            has_gemini = bool(
+                _mapping_lookup("GEMINI_API_KEY", env_map, secrets)
+                or _mapping_lookup("GEMINI_MODEL", env_map, secrets)
+            )
+            has_legacy = bool(
+                _mapping_lookup("TRIBUNAL_BASE_URL", env_map, secrets)
+                or _mapping_lookup("TRIBUNAL_MODEL", env_map, secrets)
+            )
+            name = "openai" if has_legacy and not has_gemini else DEFAULT_LIVE_PROVIDER
+    normalized = normalize_provider(name)
+    if normalized != "mock" and normalized not in PROVIDER_REGISTRY:
+        raise LLMError(
+            "Unknown provider selection. Supported providers: "
+            + ", ".join(list(LIVE_PROVIDERS) + ["mock"])
+            + ".",
+            category="configuration_error",
+            retryable=False,
+        )
+    return normalized
+
+
+def config_lookup(key: str, *, env=None, secrets=None) -> str:
+    """Resolve a non-secret configuration value (env then Streamlit Secrets)."""
+    env_map = os.environ if env is None else env
+    return _mapping_lookup(key, env_map, secrets)
+
+
 class LLMError(RuntimeError):
     """Provider/configuration error with a sanitized category for audit records."""
 
@@ -113,6 +224,7 @@ class LLMError(RuntimeError):
 
 
 _SECRET_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{4,}\b")
+_GOOGLE_KEY_RE = re.compile(r"\bAIza[0-9A-Za-z_-]{10,}\b")
 _BEARER_RE = re.compile(r"(?i)\bbearer\s+[^\s\"']+")
 _CREDENTIAL_RE = re.compile(
     r"(?i)\b(authorization|api[_-]?key|access[_-]?token|token|secret|password)\s*[:=]\s*[^\s\"']+"
@@ -127,6 +239,7 @@ def sanitize_visible_text(text: str, limit: Optional[int] = None) -> str:
     """Redact credential-like fragments without changing normal prompt formatting."""
     value = str(text)
     value = _SECRET_KEY_RE.sub("[redacted-key]", value)
+    value = _GOOGLE_KEY_RE.sub("[redacted-key]", value)
     value = _BEARER_RE.sub("Bearer [redacted]", value)
     value = _CREDENTIAL_RE.sub(lambda m: f"{m.group(1)}=[redacted]", value)
     if limit is not None and len(value) > limit:
@@ -168,6 +281,7 @@ def sanitize_error_text(text: str, limit: int = 400) -> str:
     """Remove credential-like fragments and provider response bodies from text."""
     value = str(text)
     value = _SECRET_KEY_RE.sub("[redacted-key]", value)
+    value = _GOOGLE_KEY_RE.sub("[redacted-key]", value)
     value = _BEARER_RE.sub("Bearer [redacted]", value)
     value = _CREDENTIAL_RE.sub(lambda m: f"{m.group(1)}=[redacted]", value)
     value = " ".join(value.split())
@@ -189,6 +303,24 @@ def _safe_url(url: str) -> str:
         return "[invalid-url]"
 
 
+def _positive_int(value, name: str, default: int) -> int:
+    if value in (None, ""):
+        return default
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise LLMError(
+            f"{name} must be a positive integer.",
+            category="configuration_error", retryable=False,
+        ) from exc
+    if isinstance(value, bool) or parsed < 1:
+        raise LLMError(
+            f"{name} must be a positive integer.",
+            category="configuration_error", retryable=False,
+        )
+    return parsed
+
+
 @dataclass
 class LLMConfig:
     base_url: str = ""
@@ -199,10 +331,13 @@ class LLMConfig:
     reasoning_effort: str = ""
     timeout: int = 180
     max_http_retries: int = 4
+    provider: str = "openai"
 
     def snapshot(self) -> dict:
         """Sanitized effective configuration safe to persist in audit metadata."""
         return {
+            "provider": self.provider,
+            "execution_mode": "live",
             "base_url": _safe_url(self.base_url),
             "model": self.model,
             "temperature": self.temperature,
@@ -213,41 +348,163 @@ class LLMConfig:
         }
 
     @classmethod
-    def from_env(cls, **overrides) -> "LLMConfig":
-        _load_dotenv()
-        try:
-            max_tokens = int(os.environ.get("TRIBUNAL_MAX_TOKENS", "1800"))
-        except ValueError as e:
-            raise LLMError("TRIBUNAL_MAX_TOKENS must be a positive integer.") from e
-        if max_tokens < 1:
-            raise LLMError("TRIBUNAL_MAX_TOKENS must be a positive integer.")
-        cfg = cls(
-            base_url=os.environ.get("TRIBUNAL_BASE_URL", ""),
-            api_key=os.environ.get("TRIBUNAL_API_KEY", ""),
-            model=os.environ.get("TRIBUNAL_MODEL", ""),
-            max_tokens=max_tokens,
-            reasoning_effort=os.environ.get("TRIBUNAL_REASONING_EFFORT", "").strip(),
+    def from_env(cls, *, secrets=None, provider: Optional[str] = None, **overrides) -> "LLMConfig":
+        """Resolve provider configuration.
+
+        Precedence: explicit call overrides > process environment > Streamlit Secrets
+        mapping. Legacy TRIBUNAL_* keys remain supported for the generic provider.
+        Provider credentials are read only from the selected provider's key variable;
+        credentials are never shared across providers. This method does not read `.env`;
+        the CLI loads `.env` into the environment explicitly when invoked.
+        """
+        env = os.environ
+        sec = secrets if isinstance(secrets, dict) else (
+            dict(secrets) if secrets is not None else {}
         )
-        for k, v in overrides.items():
-            if v is not None:
-                setattr(cfg, k, v)
-        return cfg
+        allowed_overrides = {
+            "base_url", "api_key", "model", "temperature", "max_tokens",
+            "reasoning_effort", "timeout", "max_http_retries",
+        }
+        unknown = sorted(set(overrides) - allowed_overrides)
+        if unknown:
+            raise LLMError(
+                "Unsupported configuration parameter(s): " + ", ".join(unknown) + ".",
+                category="configuration_error", retryable=False,
+            )
+        resolved_provider = resolve_provider_name(provider, env=env, secrets=sec)
+        if resolved_provider == "mock":
+            raise LLMError(
+                "The mock provider does not use live LLM configuration.",
+                category="configuration_error", retryable=False,
+            )
+        spec = PROVIDER_REGISTRY[resolved_provider]
+
+        def override(name, default=None):
+            value = overrides.get(name)
+            return default if value is None else value
+
+        def lookup(keys):
+            for key in keys:
+                value = _mapping_lookup(key, env, sec)
+                if value:
+                    return value
+            return ""
+
+        # Fixed endpoints for managed providers: environment variables and call
+        # options cannot redirect provider credentials to another host.
+        if resolved_provider in ("gemini", "openrouter"):
+            base_url = spec["base_url"]
+            explicit_base = override("base_url")
+            if explicit_base not in (None, "") and (
+                str(explicit_base).strip().rstrip("/") != base_url.rstrip("/")
+            ):
+                raise LLMError(
+                    f"Custom base_url is not supported for provider '{resolved_provider}'; "
+                    "use TRIBUNAL_PROVIDER=openai for a generic compatible endpoint.",
+                    category="configuration_error", retryable=False,
+                )
+        else:
+            base_url = override("base_url")
+            if base_url is None:
+                base_url = lookup(spec.get("base_url_vars", ()))
+
+        api_key = override("api_key")
+        if api_key is None:
+            api_key = lookup(spec.get("api_key_vars", ()))
+        model = override("model")
+        if model is None:
+            model = lookup(spec.get("model_vars", ()))
+
+        raw_max_tokens = overrides.get("max_tokens")
+        if raw_max_tokens is None:
+            raw_max_tokens = _mapping_lookup("TRIBUNAL_MAX_TOKENS", env, sec)
+        max_tokens = _positive_int(raw_max_tokens, "TRIBUNAL_MAX_TOKENS", 1800)
+
+        raw_timeout = overrides.get("timeout")
+        if raw_timeout is None:
+            raw_timeout = (_mapping_lookup("TRIBUNAL_REQUEST_TIMEOUT", env, sec)
+                           or _mapping_lookup("TRIBUNAL_TIMEOUT_SECONDS", env, sec))
+        timeout = _positive_int(raw_timeout, "TRIBUNAL_REQUEST_TIMEOUT", 180)
+
+        raw_retries = overrides.get("max_http_retries")
+        if raw_retries is None:
+            raw_retries = _mapping_lookup("TRIBUNAL_MAX_HTTP_RETRIES", env, sec)
+        max_http_retries = _positive_int(raw_retries, "TRIBUNAL_MAX_HTTP_RETRIES", 4)
+
+        temperature = overrides.get("temperature")
+        temperature = 0.7 if temperature is None else temperature
+        reasoning_effort = overrides.get("reasoning_effort")
+        if reasoning_effort is None:
+            reasoning_effort = (_mapping_lookup("TRIBUNAL_REASONING_EFFORT", env, sec)
+                                or "").strip()
+        else:
+            reasoning_effort = str(reasoning_effort).strip()
+
+        try:
+            temperature_value = float(temperature)
+        except (TypeError, ValueError) as exc:
+            raise LLMError(
+                "temperature must be numeric.", category="configuration_error",
+                retryable=False,
+            ) from exc
+
+        return cls(
+            base_url=str(base_url or "").strip(),
+            api_key=str(api_key or "").strip(),
+            model=str(model or "").strip(),
+            temperature=temperature_value,
+            max_tokens=max_tokens,
+            reasoning_effort=reasoning_effort,
+            timeout=timeout,
+            max_http_retries=max_http_retries,
+            provider=resolved_provider,
+        )
 
 
 class OpenAICompatClient:
     execution_mode = "live"
-    provider = "openai_compatible"
 
     def __init__(self, cfg: LLMConfig):
-        if not cfg.base_url or not cfg.model:
+        self.provider = normalize_provider(cfg.provider or "openai")
+        if self.provider not in PROVIDER_REGISTRY:
             raise LLMError(
-                "Set TRIBUNAL_BASE_URL and TRIBUNAL_MODEL (and TRIBUNAL_API_KEY if the "
-                "provider needs one), or pass --base-url / --model.",
+                "Unknown live provider.",
+                category="configuration_error", retryable=False,
+            )
+        spec = PROVIDER_REGISTRY[self.provider]
+        if not cfg.base_url:
+            raise LLMError(
+                f"Set {' or '.join(spec.get('base_url_vars', ('TRIBUNAL_BASE_URL',)))} "
+                "(or pass --base-url) for the generic OpenAI-compatible provider.",
+                category="configuration_error", retryable=False,
+            )
+        if not cfg.model:
+            model_vars = " or ".join(spec.get("model_vars", ("TRIBUNAL_MODEL",)))
+            raise LLMError(
+                f"Set {model_vars} (or pass --model / a role model override).",
+                category="configuration_error", retryable=False,
+            )
+        if spec.get("key_required") and not cfg.api_key:
+            key_vars = " or ".join(spec.get("api_key_vars", ()))
+            raise LLMError(
+                f"Set {key_vars} for the selected provider (server-side only).",
+                category="configuration_error", retryable=False,
+            )
+        if cfg.reasoning_effort and "reasoning_effort" not in spec.get(
+            "supported_parameters", ()
+        ):
+            raise LLMError(
+                f"Parameter 'reasoning_effort' is not supported for provider "
+                f"'{self.provider}'. Remove TRIBUNAL_REASONING_EFFORT or use a supported "
+                "provider/parameter.",
                 category="configuration_error", retryable=False,
             )
         self.cfg = cfg
         if cfg.max_tokens < 1:
             raise LLMError("TRIBUNAL_MAX_TOKENS must be a positive integer.",
+                           category="configuration_error", retryable=False)
+        if cfg.timeout < 1:
+            raise LLMError("TRIBUNAL_REQUEST_TIMEOUT must be a positive integer.",
                            category="configuration_error", retryable=False)
         self.model = cfg.model
 
@@ -480,10 +737,19 @@ def _load_dotenv(path: Path = Path(".env")) -> None:
         os.environ[key] = value
 
 
-def make_client(provider: str, **kw):
-    if provider == "mock":
+def make_client(provider: Optional[str] = None, **kw):
+    secrets = kw.pop("secrets", None)
+    resolved = resolve_provider_name(provider, secrets=secrets)
+    if resolved == "mock":
         from .demo import CuratedDemoClient
         return CuratedDemoClient()
-    if provider == "openai":
-        return OpenAICompatClient(LLMConfig.from_env(**kw))
-    raise LLMError(f"Unknown provider: {provider}")
+    if resolved in PROVIDER_REGISTRY:
+        return OpenAICompatClient(LLMConfig.from_env(
+            provider=resolved, secrets=secrets, **kw
+        ))
+    raise LLMError(
+        "Unknown provider selection. Supported providers: "
+        + ", ".join(list(LIVE_PROVIDERS) + ["mock"])
+        + ".",
+        category="configuration_error", retryable=False,
+    )

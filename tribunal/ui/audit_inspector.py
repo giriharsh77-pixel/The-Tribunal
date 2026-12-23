@@ -11,7 +11,7 @@ from ..audit_analysis import ISO_LIMITATIONS, TRACE_LIMITATIONS
 from ..facts import CASE_ID, FACTS
 from . import components
 from .components import empty_state, esc
-from .state import execute_trial, mode_label, parse_session_json, session_call_log
+from .state import execute_trial, is_live_mode, mode_label, parse_session_json, session_call_log
 
 DOWNLOAD_MIME = {
     "report.md": "text/markdown",
@@ -55,8 +55,11 @@ def _overview(state) -> None:
         return
     mode = manifest.get("execution_mode") or state.get("result_mode") or "unknown"
     if mode == "mock" or str(mode).startswith("mock"):
-        st.warning("Offline mock demonstration — recorded execution_mode is mock (simulated).")
-    elif mode == "live" or "openai" in str(mode):
+        st.warning(
+            "Offline mock demonstration — recorded execution_mode is mock (simulated). Mock "
+            "assignment review is simulated, not semantic approval; human verification not performed."
+        )
+    elif is_live_mode(mode) or "openai" in str(mode) or "gemini" in str(mode) or "openrouter" in str(mode):
         st.info(f"Execution mode label: {mode_label(mode)}.")
     status = manifest.get("status", "unknown")
     if status != "completed":
@@ -73,11 +76,27 @@ def _overview(state) -> None:
         components.meta_card("Execution mode", str(mode))
     with cols[3]:
         components.meta_card("Reviewed", "yes" if manifest.get("reviewed") else "no")
+    review_prov = manifest.get("review_provenance") if isinstance(
+        manifest.get("review_provenance"), dict
+    ) else {}
+    if review_prov.get("simulated") is True:
+        st.warning(
+            "Recorded review provenance: simulated synthetic assignment review — this is not "
+            "semantic approval and human verification was not performed."
+        )
+    elif review_prov:
+        st.caption(
+            "Recorded review provenance: model-generated assignment review (not independent "
+            "human verification); human verification: not performed."
+        )
     st.caption(
         f"Run ID: {manifest.get('run_id', 'unavailable')} · Timestamp: "
         f"{manifest.get('timestamp', manifest.get('written_at', 'unavailable'))} · "
         f"Schema: v{manifest.get('schema_version', 'unavailable')} · "
-        f"Seed: {manifest.get('seed', 'unavailable')}"
+        f"Seed: {manifest.get('seed', 'unavailable')} · "
+        f"Review type: {review_prov.get('type', 'not recorded')} · "
+        f"Semantic approval: {'yes' if review_prov.get('semantic_approval') else 'no'} · "
+        f"Human verification: {manifest.get('human_verification', 'not_performed')}"
     )
     git = manifest.get("git") if isinstance(manifest.get("git"), dict) else {}
     st.markdown(
@@ -427,14 +446,21 @@ def _validation_retries(state) -> None:
                         st.caption(
                             f"Attempt {attempt.get('attempt')} assignment review: "
                             f"{'passed' if review.get('ok') else 'failed'} · "
-                            f"{len(review_attempts)} review call(s)"
+                            f"{len(review_attempts)} review call(s) · "
+                            f"type: {review.get('review_type', 'not recorded')} · "
+                            f"character: {review.get('type', 'not recorded')} · "
+                            f"simulated: {'yes' if review.get('simulated') else 'no'} · "
+                            f"semantic approval: {'yes' if review.get('semantic_approval') else 'no'} · "
+                            "human verification: not performed"
                         )
                         if review_attempts:
                             st.dataframe(_role_attempts_table(review_attempts),
                                          width="stretch", hide_index=True)
     st.caption(
         "Validation errors and deterministic warnings are structural/heuristic signals, not proof "
-        "of semantic truth. Sanitized provider categories never include raw provider bodies."
+        "of semantic truth. A simulated/mock assignment review is never semantic approval; "
+        "human verification is not performed. Sanitized provider categories never include raw "
+        "provider bodies."
     )
 
 

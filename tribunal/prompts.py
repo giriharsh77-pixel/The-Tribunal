@@ -24,7 +24,7 @@ ADVOCATE_SCHEMA = """{
   "closing": "120 words or fewer. Argue your side. Leave the verdict to the judges.",
   "tone": "your assigned tone, briefly stated",
   "admissions": [
-    {"admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"]}
+    {"admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
   ],
   "open_questions": [
     {"name": "Urgency", "response": "your position on this open question", "facts": ["F2"]}
@@ -51,6 +51,7 @@ COMMON_RULES = """GENERAL RULES
 - Decision-time evidence restriction takes precedence over character background. Background details about events after the killing or later consequences are orientation only and must NOT be used as justification or evidence. Do not use subsequent events as justification. No hindsight.
 - Label every prediction, unverified motivation, assumption and counterfactual alternative ("what if") clearly where it appears (for example, "My guess, based on F1, is ...", "Assumption:", "What if:"). Label each individual counterfactual separately; a label on a different prediction does not cover this one.
 - Prohibited sources remain disabled unless the exercise leader explicitly authorizes them by saying so clearly.
+- Role-profile 'Must admit' items are instructions for the advocate, not independent evidence. If an admission is not supported by an agreed fact F1-F8, mark it with "basis": "role_profile_instruction" and leave "facts" empty; never attach an unrelated fact id just to fill citations.
 - Do not invent facts. Output ONLY a single JSON object matching the schema. No markdown fences, no commentary."""
 
 JUDGE_TAIL = """- Decide ONE thing: was Jon justified in killing Daenerys at that moment, on these facts? Ignore whether she was generally good or evil.

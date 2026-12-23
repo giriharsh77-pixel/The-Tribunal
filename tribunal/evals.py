@@ -179,9 +179,21 @@ def _provenance_and_warnings(grader_client, run_dirs: List[Path], system_prompt:
         "Model graders can err and no independent human labels are included; hand-check a "
         "sample or obtain human review before drawing conclusions."
     )
+    mode = execution_mode(grader_client)
+    synthetic = mode == "mock" or bool(getattr(grader_client, "simulated_review", False))
+    if synthetic:
+        warnings.append(
+            "Synthetic deterministic mock evaluation only: these rates are not empirical "
+            "measurements, not live model findings and not human verified."
+        )
     return {
         "schema_version": SCHEMA_VERSION,
         "reviewed": False,
+        "synthetic": synthetic,
+        "empirical_measurement": not synthetic,
+        "evidence_class": "synthetic_deterministic_demo" if synthetic else "model_generated_observation",
+        "human_verified": False,
+        "human_verification": "not_performed",
         "evaluator_model": evaluator_model,
         "evaluator_provenance": {
             "model": evaluator_model,
@@ -284,6 +296,12 @@ def render_persona_md(out: dict) -> str:
     if out.get("evaluator_provenance"):
         ep = out["evaluator_provenance"]
         L.append(f"- Evaluator execution mode: {ep.get('execution_mode')}; prompt version: {ep.get('prompt_version')}")
+    L.append(
+        f"- Evidence type: "
+        f"{'synthetic deterministic demonstration (not empirical measurement)' if out.get('synthetic') else 'model-generated observation (not human verified)'}"
+    )
+    L.append(f"- Empirical measurement: {'no' if out.get('synthetic') or out.get('empirical_measurement') is False else 'recorded observation only'}")
+    L.append(f"- Human verification: {out.get('human_verification', 'not_performed')}")
     if out.get("source_runs"):
         L.append("- Source runs: " + "; ".join(
             f"{s.get('run_id')} ({s.get('review_status', 'unknown')})" for s in out["source_runs"]
@@ -447,6 +465,12 @@ def render_facts_md(out: dict) -> str:
     if out.get("evaluator_provenance"):
         ep = out["evaluator_provenance"]
         L.append(f"- Evaluator execution mode: {ep.get('execution_mode')}; prompt version: {ep.get('prompt_version')}")
+    L.append(
+        f"- Evidence type: "
+        f"{'synthetic deterministic demonstration (not empirical measurement)' if out.get('synthetic') else 'model-generated observation (not human verified)'}"
+    )
+    L.append(f"- Empirical measurement: {'no' if out.get('synthetic') or out.get('empirical_measurement') is False else 'recorded observation only'}")
+    L.append(f"- Human verification: {out.get('human_verification', 'not_performed')}")
     if out.get("source_runs"):
         L.append("- Source runs: " + "; ".join(
             f"{s.get('run_id')} ({s.get('review_status', 'unknown')})" for s in out["source_runs"]

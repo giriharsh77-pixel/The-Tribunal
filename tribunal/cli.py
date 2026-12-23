@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 import time
@@ -17,8 +18,9 @@ from pathlib import Path
 
 from .evals import fact_discipline, persona_fidelity
 from .experiments import ablation, order_effect, stability
-from .llm import LLMError, make_client
+from .llm import LLMError, _load_dotenv, make_client, resolve_provider_name
 from .pipeline import PipelineError, run_case
+from .safeguards import assert_live_execution_allowed
 from .report import render_case_report, render_experiment_report
 
 
@@ -27,11 +29,18 @@ def _slug(s: str) -> str:
 
 
 def _add_model_args(p: argparse.ArgumentParser, roles=("advocate", "judge")) -> None:
-    p.add_argument("--provider", choices=["openai", "mock"], default="openai",
-                   help="'openai' = any OpenAI-compatible endpoint; 'mock' = offline fake model")
-    p.add_argument("--base-url", default=None, help="else env TRIBUNAL_BASE_URL")
-    p.add_argument("--api-key", default=None, help="else env TRIBUNAL_API_KEY")
-    p.add_argument("--model", default=None, help="else env TRIBUNAL_MODEL")
+    p.add_argument(
+        "--provider", choices=["gemini", "openrouter", "openai", "mock"], default=None,
+        help=("live provider: gemini (default), openrouter, or openai (generic "
+              "OpenAI-compatible via TRIBUNAL_BASE_URL); mock = offline synthetic demo. "
+              "Omitted uses TRIBUNAL_PROVIDER or the Gemini default."),
+    )
+    p.add_argument("--base-url", default=None,
+                   help="generic provider endpoint override (else env TRIBUNAL_BASE_URL)")
+    p.add_argument("--api-key", default=None,
+                   help="generic provider key override (else provider env/Secrets key)")
+    p.add_argument("--model", default=None,
+                   help="model override (else GEMINI_MODEL / OPENROUTER_MODEL / TRIBUNAL_MODEL)")
     for r in roles:
         p.add_argument(f"--{r}-model", default=None, help=f"override the model used for the {r} role")
     p.add_argument("--temperature", type=float, default=None,
@@ -45,6 +54,12 @@ def _add_model_args(p: argparse.ArgumentParser, roles=("advocate", "judge")) -> 
 
 def _client(args, model_override=None, default_temp=None):
     temp = args.temperature if args.temperature is not None else default_temp
+    resolved = resolve_provider_name(args.provider)
+    if resolved != "mock":
+        # Live CLI execution requires the same server-side policy as the web UI:
+        # explicitly enabled, an allow-list and an authorized operator id. Never
+        # fall back to a paid/live provider implicitly.
+        assert_live_execution_allowed(os.environ.get("TRIBUNAL_OPERATOR_ID"))
     return make_client(args.provider, base_url=args.base_url, api_key=args.api_key,
                        model=model_override or args.model, temperature=temp,
                        max_tokens=args.max_tokens, reasoning_effort=args.reasoning_effort)
@@ -81,6 +96,11 @@ def main(argv=None) -> int:
         sp.add_argument("--workers", type=int, default=4)
 
     args = ap.parse_args(argv)
+
+    # Preserve legacy local `.env` loading for live CLI usage only. Offline mock
+    # commands and tests never read `.env`; Streamlit uses server Secrets instead.
+    if args.provider != "mock" and os.environ.get("TRIBUNAL_PROVIDER") != "mock":
+        _load_dotenv()
 
     try:
         if args.cmd == "run":
