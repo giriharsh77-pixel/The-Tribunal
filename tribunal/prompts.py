@@ -9,7 +9,7 @@ from typing import Dict, List
 
 from .facts import render_charge_sheet
 
-PROMPT_VERSION = "turn-02-v2"
+PROMPT_VERSION = "turn-05b-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -52,7 +52,17 @@ COMMON_RULES = """GENERAL RULES
 - Label every prediction, unverified motivation, assumption and counterfactual alternative ("what if") clearly where it appears (for example, "My guess, based on F1, is ...", "Assumption:", "What if:"). Label each individual counterfactual separately; a label on a different prediction does not cover this one.
 - Prohibited sources remain disabled unless the exercise leader explicitly authorizes them by saying so clearly.
 - Role-profile 'Must admit' items are instructions for the advocate, not independent evidence. If an admission is not supported by an agreed fact F1-F8, mark it with "basis": "role_profile_instruction" and leave "facts" empty; never attach an unrelated fact id just to fill citations.
-- Do not invent facts. Output ONLY a single JSON object matching the schema. No markdown fences, no commentary."""
+- Keep each field concise. State only what the cited source establishes, including its qualifiers. Distinguish a moral judgment ("I judge this a betrayal") from a claim about events or a person's mind. Label an inference where you draw it and give its basis. If you repeat it elsewhere, keep it conditional there too. A moral label does not establish a factual premise.
+- Preserve the mandatory admissions as admissions, including in first-person argument; do not treat the role's characterization as proof. For each alternative assess feasibility, time, control of force and failure cost without inventing what actually happened.
+- Do not invent facts. Output ONLY a single JSON object matching the schema. On a correction request listing exact replacement paths, instead return just the requested path-to-value object. No markdown fences, no commentary."""
+
+PROSECUTION_GUIDANCE = """Evidence boundaries for this assignment:
+- F6: "She had no warning." Deceit is an interpretation, not an observed intent. For example: "Given the oath (F7), I regard that act as betrayal."
+- F7: a competing claim he said he did not want to use; neither an actual political gain nor a desire to gain power follows.
+- F5: Tyrion warned Jon about his sisters. "Inference: that warning may have frightened Jon" is different from reporting his fear as fact.
+- F5 records a plea for mercy and the refusal as Jon understood it. F6 records no trial. Neither establishes that every alternative was tested or rejected.
+- The killing was intentional; the record does not say Jon believed death was his only remedy.
+- F4 records stated military ambitions. Predicting another massacre requires a conditional forecast and its basis; it was not guaranteed."""
 
 JUDGE_TAIL = """- Decide ONE thing: was Jon justified in killing Daenerys at that moment, on these facts? Ignore whether she was generally good or evil.
 - verdict must be exactly "JUSTIFIED" or "NOT JUSTIFIED".
@@ -74,6 +84,7 @@ TONE: {p['tone']}
 YOU MUST NOT: {p['must_not']}
 
 {COMMON_RULES}
+{PROSECUTION_GUIDANCE if p['side'] == 'Prosecution' else ''}
 - You argue ONE side only. You do not decide the verdict; the judges do.
 - argument must contain exactly 3 points, each citing at least one fact id from F1..F8.
 - Fill 'admissions' with every mandatory admission from your profile and supporting fact ids, 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
@@ -190,4 +201,12 @@ output field. Deterministic warnings supplied with the assignment are leads to v
 proof. Do not claim deterministic checks establish semantic truth. For each failure identify
 its location and explain the correction needed. Return JSON with exactly these three keys:
 {"evidence": [], "role": [], "required_output": []}
-Each array contains specific failures as strings. Leave an array empty only if its checks pass."""
+Each array contains specific failures as strings. Leave an array empty only if its checks pass.
+Review the entire draft afresh. Allow a grounded, explicitly labeled inference or moral
+judgment even if you disagree; check its factual premises. Do not demand proof of a
+conditional forecast as though it were a statement of fact.
+For each failing location give one string in this exact five-part format:
+/argument/0/point | quoted problematic claim | relevant evidence or assignment | reason for rejection | correction type
+Use a zero-based slash path to the smallest affected field; identify its facts field separately
+if its citations also need correction. Use / for a missing field or cross-cutting issue
+that cannot safely be fixed at a single existing field. Do not prescribe a verdict."""

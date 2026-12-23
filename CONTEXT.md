@@ -8,6 +8,14 @@ Resume [Turn 05B](docs/development/turn-05b.md) in OpenCode. Requested coding mo
 
 ## Current state
 
+Turn 05B supersedes the Turn 05 verification status below for reasoning retries:
+the specified December 23 Gemini trial stopped before judging on prosecution
+attribution errors. Corrective retries now preserve unaffected fields when findings
+identify exact paths, and reconstructed drafts undergo full review. Fresh trials
+remain required. See [attempt analysis](docs/development/turn-05b.md) and
+[offline verification](docs/verification/turn-05b.md). Live reliability of these
+changes is unmeasured.
+
 Build Turn 05 (2026-12-23) delivers final engineering and deployment readiness on top of the
 Turn 04B six-section Streamlit UI and Turn 02/03 pipeline/audit bundle. All Turn 05 changes remain
 uncommitted; no commit, push, deployment, `.env` read or live provider call occurred. Historical

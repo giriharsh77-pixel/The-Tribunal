@@ -87,6 +87,16 @@ majority/winner output is permitted by the prompts/validators/UI.
 
 ## 4. Verification boundary and remaining work
 
+**Turn 05B update (pages 2–11 and cross-check slots 13–16):** The recorded Gemini
+trial reached advocate review but did not reach judging. In particular F5 does
+not establish fear, F6 does not establish deceit or rule out every alternative,
+and F7 does not establish political gain. Those boundaries are now explicit in
+generation guidance. Each repaired draft still receives structural validation and,
+if valid, a new whole-assignment review before use. The pack's admissions,
+questions, sources and separate verdicts remain in force. [Attempt analysis](development/turn-05b.md)
+and [offline results](verification/turn-05b.md) supersede earlier live-status notes
+for this trial; no completed or approved fixture resulted.
+
 - **Offline structural verification** covers prompt transcription, schema fields, validators,
   label/marker warnings, the curated synthetic demonstration, read-only recorded replay gating,
   provider/config registry, server-side safeguards (with mocked HTTP), research-discovery bounds,

@@ -508,3 +508,16 @@ dbb31ee386e2a0902869d39a5cc04d093fbb5af05c1a9686f9cdab808d948383  tribunal/ui/si
 ## Turn 05B coding model handoff · 23 December 2026
 
 At commit `6542953`, the student reported reaching the free coding-model limit. GPT-6.2 Astra was requested for OpenCode. Selection and successful execution remain unverified. See [Turn 05B](docs/development/turn-05b.md).
+
+## Turn 05B implementation · 23 December 2026
+
+OpenCode identified this coding session as **GPT-6.2 Astra**, provider `openai`,
+model `gpt-6.2-astra`. Work began at `f5d5556`; prior ownership entries remain
+historical. The application provider registry was not changed. Analysis of all
+twelve drafts in the specified failed Gemini trial found new unsupported claims
+during whole-draft repairs. Added local evidence guidance, path-restricted
+corrections and full revalidation/review. The [development record](docs/development/turn-05b.md)
+documents each advocate and the fresh-run decision. The [verification record](docs/verification/turn-05b.md)
+identifies exact tested sources, failing-first evidence, 141 passing offline tests,
+mock-only batch results and all 157 unchanged historical files. No new live result,
+commit, push or deployment.

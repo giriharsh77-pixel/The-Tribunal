@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import random
 import time
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -134,6 +135,60 @@ def _append_call_log(audit: TrialAudit, *, client, call_id: str, agent: Optional
     audit.append_call_log(record)
 
 
+def _repair_field(draft, path):
+    """Resolve only existing text fields and citation lists in the reviewed JSON."""
+    if not path.startswith("/"):
+        raise ValueError("Expected a slash path.")
+    node = draft
+    for part in path[1:].split("/"):
+        parent = node
+        if isinstance(parent, list) and part.isascii() and part.isdecimal():
+            key = int(part)
+            if str(key) != part:
+                raise ValueError("Use canonical zero-based indexes.")
+        elif isinstance(parent, dict) and part.isidentifier():
+            key = part
+        else:
+            raise ValueError("Not a single draft field.")
+        node = parent[key]
+    if not isinstance(node, str) and not (key == "facts" and isinstance(node, list)):
+        raise ValueError("Finding covers more than one field.")
+    return parent, key
+
+
+def _repair_paths(draft, review_output):
+    paths = []
+    for findings in review_output.values():
+        for finding in findings:
+            parts = [part.strip() for part in finding.split("|")]
+            if len(parts) != 5 or not all(parts):
+                return []
+            path = parts[0]
+            try:
+                _repair_field(draft, path)
+            except (ValueError, KeyError, IndexError):
+                return []
+            paths.append(path)
+    # A facts list and a member of that list cannot both be replaced atomically.
+    if any(child.startswith(parent + "/") for parent in paths for child in paths):
+        return []
+    return list(dict.fromkeys(paths))
+
+
+def _preserves_sections(previous, revised):
+    """Full-draft fallback may add missing content, not silently drop sections/items."""
+    if isinstance(previous, dict):
+        return isinstance(revised, dict) and all(
+            key in revised and (key == "facts" or _preserves_sections(value, revised[key]))
+            for key, value in previous.items()
+        )
+    if isinstance(previous, list):
+        return isinstance(revised, list) and len(revised) >= len(previous) and all(
+            _preserves_sections(old, new) for old, new in zip(previous, revised)
+        )
+    return True
+
+
 def call_with_validation(
     client,
     system: str,
@@ -163,6 +218,9 @@ def call_with_validation(
     attempts: List[dict] = []
     obj = None
     prompt_user = user
+    reviewed_base = None
+    repair_paths = []
+    feedback = []
     last_warnings: List[str] = []
     system_visible = sanitize_visible_text(system)
     lifecycle = (audit is not None and emit_lifecycle
@@ -262,7 +320,17 @@ def call_with_validation(
             # Sanitizing raw JSON text before parsing could alter string content/quotes.
             parsed = extract_json(raw_original)
             obj = sanitize_value(parsed)
+            if repair_paths:
+                if set(obj) != set(repair_paths):
+                    raise ValueError("Return exactly the requested replacement paths.")
+                reconstructed = deepcopy(reviewed_base)
+                for path in repair_paths:
+                    parent, key = _repair_field(reconstructed, path)
+                    parent[key] = obj[path]
+                obj = reconstructed
             errors, warnings = validator(obj)
+            if reviewed_base is not None and not _preserves_sections(reviewed_base, obj):
+                errors = [*errors, "Correction removed previously present fields or items."]
             errors = sanitize_value(list(errors)) if isinstance(errors, (list, tuple)) else [str(errors)]
             warnings = sanitize_value(list(warnings)) if isinstance(warnings, (list, tuple)) else []
         except Exception as exc:  # unparseable or malformed structure
@@ -288,10 +356,13 @@ def call_with_validation(
         if stage == "pack_review":
             simulated_review = _is_simulated_review_client(client)
             attempt["simulated_review"] = simulated_review
-            attempt["semantic_approval"] = not simulated_review
+            attempt["semantic_approval"] = not simulated_review and not errors and not any(obj.values())
         if call_id is not None:
             attempt["call_id"] = call_id
         attempts.append(attempt)
+        if repair_paths:
+            attempt["repair_paths"] = list(repair_paths)
+            attempt["reconstructed_draft"] = obj
 
         if audit is not None and stage != "pack_review":
             audit.emit_event(
@@ -312,7 +383,7 @@ def call_with_validation(
                     attempt=attempt_no, call_id=call_id,
                 )
             assignment = json.dumps(
-                {"assignment": system_visible, "input": current_user, "draft": obj},
+                {"assignment": system_visible, "input": sanitize_visible_text(user), "draft": obj},
                 ensure_ascii=False,
             )
             review = call_with_validation(
@@ -341,7 +412,9 @@ def call_with_validation(
                 )
             simulated_review = _is_simulated_review_client(client)
             review["simulated"] = simulated_review
-            review["semantic_approval"] = not simulated_review
+            review["semantic_approval"] = (
+                not simulated_review and review["ok"] and not any(review["output"].values())
+            )
             review["human_verification"] = "not_performed"
             review["review_type"] = (
                 "simulated_synthetic" if simulated_review else "model_assignment_review"
@@ -375,6 +448,8 @@ def call_with_validation(
                     review_outcome = "passed"
                 else:
                     review_outcome = "failed"
+                    reviewed_base = obj
+                    repair_paths = _repair_paths(obj, output)
                     if not has_more:
                         attempt["validation_outcome"] = "validation_failed"
                         attempt["retry_status"] = "exhausted"
@@ -422,12 +497,21 @@ def call_with_validation(
 
         if force_break or not has_more:
             break
+        feedback = list(dict.fromkeys([*feedback, *errors]))
+        draft_text = json.dumps(reviewed_base, ensure_ascii=False) if reviewed_base is not None else raw_text
+        instruction = (
+            "Return only a JSON object mapping exactly these paths to their corrected values: "
+            + json.dumps(repair_paths)
+            if repair_paths else
+            "Return a complete corrected JSON object. Preserve unaffected fields, admissions, "
+            "citations, objections and doubts; change only what the findings require."
+        )
         prompt_user = (
             user
-            + ("\n\nYOUR PREVIOUS DRAFT:\n" + raw_text if review_pack else "")
+            + ("\n\nYOUR PREVIOUS DRAFT:\n" + draft_text if review_pack else "")
             + "\n\nYOUR PREVIOUS ANSWER WAS REJECTED FOR THESE REASONS:\n- "
-            + "\n- ".join(errors)
-            + "\nReturn a corrected answer as a single JSON object only."
+            + "\n- ".join(feedback)
+            + "\nEarlier findings are reminders: retain corrections already made.\n" + instruction
         )
 
     if lifecycle:
