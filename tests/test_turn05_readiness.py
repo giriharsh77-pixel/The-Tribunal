@@ -272,11 +272,12 @@ def test_ui_live_run_is_denied_before_client_creation_when_disabled(monkeypatch)
     at.radio(key="nav").set_value("Live Courtroom").run()
     at.radio(key="provider_choice").set_value("Live provider").run()
     at.checkbox(key="confirm_live").check().run()
-    at.button(key="run_live").click().run()
-    assert not at.exception
+    # The selected live mode is unusable server-side, so the run button must
+    # stay disabled and no client may be created.
+    run_live = at.button(key="run_live")
+    assert run_live.proto.disabled is True
     assert calls == []
-    assert at.session_state["trial_status"] == "failed"
-    assert at.session_state["error_category"] == "live_execution_disabled"
+    assert at.session_state["trial_status"] == "idle"
 
 
 def test_authenticated_operator_executes_mocked_live_http_path(monkeypatch):

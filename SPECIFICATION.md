@@ -290,3 +290,35 @@ Acceptance criteria:
 - Reports provide table alternatives or linearized content for screen readers.
 
 Current status: **Proposed — partially implemented in Turn 04, refined in Turn 04B.** Theme, focus styles, HTML escaping and scripted Playwright desktop 1440×1250 / mobile 390×844 checks with zero overflow/page errors in all six sections are recorded in Turn 04B verification; no formal axe/WCAG or screen-reader audit has been run.
+
+## Turn 06 — Public free-only execution and UI corrections
+
+Add a disabled-by-default, server-side public OpenRouter free lane separate from the private
+Gemini live provider, plus UI navigation and progress corrections.
+
+Acceptance criteria:
+- Public free execution is enabled only by `TRIBUNAL_PUBLIC_FREE_ENABLED=true`; the model must be
+  `openrouter/free` or an administrator-approved `vendor/model:free`; the reused key is
+  `OPENROUTER_API_KEY`; any conflicting endpoint override is rejected.
+- Free-only rules are enforced at the configuration boundary and at the outbound request
+  boundary: official OpenRouter endpoint only, no paid models, no arbitrary endpoints, no
+  browser overrides, no Gemini/generic OpenAI credential inheritance and no automatic paid
+  fallback.
+- Explicit confirmation is required; one concurrent public trial per process; a shared
+  15 outbound requests per 60 seconds window; per-session cooldown (300 s default); bounded
+  per-trial call budget (default 24), one HTTP attempt per invocation, bounded corrective
+  retries (default 2) and a 300-second maximum trial duration.
+- Readiness is checked at rendering and immediately before execution with statuses
+  `Ready`, `Configuration required`, `Temporarily unavailable`, `Quota exhausted`,
+  `Trial already running` and `Confirmation required`.
+- Requested model vs responding model are recorded (router-selected vs fixed model) in call
+  logs, audit metrics and research metadata.
+- UI corrections: Start new trial resets the session and opens the Live Courtroom
+  configuration; Explore evidence opens a dedicated evidence browser; evidence citation
+  buttons resolve the underlying agreed fact immediately; research experiment selection
+  filters charts; the private run button reflects backend readiness; prompts are concise
+  without removing mandatory case-pack information.
+
+Current status: **Implemented and verified offline (mocked HTTP, synthetic keys, AppTest and
+scripted browser checks); online OpenRouter behavior, real model identity and deployment
+Secrets remain unverified.**

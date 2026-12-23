@@ -5,14 +5,15 @@ from typing import Optional
 
 import streamlit as st
 
-from .. import recorded
+from .. import recorded, public_free, llm
 from ..facts import CASE_ID, FACT_TITLES, FACTS
 from ..profiles import ADVOCATES, JUDGES
-from ..safeguards import MAX_BOUNDED_RETRIES, MIN_STANDARD_MODEL_CALLS
+from ..safeguards import MAX_BOUNDED_RETRIES, MIN_STANDARD_MODEL_CALLS, assert_live_execution_allowed
 from . import components
 from .components import empty_state, esc
 from .state import (
     PROVIDER_LIVE,
+    PROVIDER_FREE,
     PROVIDER_MOCK,
     current_limits,
     is_live_mode,
@@ -93,7 +94,8 @@ def _agent_details(key: str, stage: str, events: list[dict], call_log: list[dict
         if rec_attempts and isinstance(rec_attempts[-1], dict):
             review = rec_attempts[-1].get("pack_review")
             if isinstance(review, dict):
-                review_status = "passed" if review.get("ok") else "failed"
+                review_status = "passed" if review.get("ok") and not any(
+                    (review.get("output") or {}).values()) else "failed"
             elif review_calls:
                 review_status = "passed" if all(c.get("review_outcome") == "passed" for c in review_calls) else "failed"
     elif review_calls:
@@ -187,17 +189,28 @@ def render_courtroom() -> None:
     st.subheader("Execution mode")
     st.radio(
         "Choose provider",
-        [PROVIDER_MOCK, PROVIDER_LIVE],
+        [PROVIDER_MOCK, PROVIDER_FREE, PROVIDER_LIVE],
         key="provider_choice",
         horizontal=True,
     )
     is_live = state.get("provider_choice") == PROVIDER_LIVE
+    is_free = state.get("provider_choice") == PROVIDER_FREE
+    private_ready = False
     st.caption(
         "Offline mock demonstration: deterministic simulated mock outputs; no network or "
         "credentials. Live provider: uses server-configured provider settings and may incur cost."
     )
     if is_live:
         disclosure = live_config_disclosure()
+        secrets = server_secrets()
+        try:
+            assert_live_execution_allowed(llm.config_lookup("TRIBUNAL_OPERATOR_ID", secrets=secrets),
+                                          secrets=secrets)
+            private_ready = disclosure["configured"] and limits and limits.max_model_calls >= MIN_STANDARD_MODEL_CALLS
+        except llm.LLMError:
+            pass
+        if not private_ready:
+            st.info("Private execution unavailable. Configure an authorized operator, provider and sufficient budget, or use the offline demonstration.")
         st.caption(
             "Effective server-selected provider: "
             f"{disclosure.get('provider', 'unavailable')} · model: "
@@ -222,6 +235,23 @@ def render_courtroom() -> None:
         disabled=not is_live or running,
     )
     confirmed = bool(state.get("live_confirmed")) and bool(state.get("confirm_live"))
+    if is_free:
+        from . import state as trial_state
+        public_secrets = trial_state.server_secrets()
+        accepted = st.checkbox("Confirm use of public OpenRouter free requests", key="confirm_free")
+        readiness, why = public_free.readiness(public_secrets, confirmed=accepted,
+                                               cooldown_until=state.get("_free_until", 0))
+        try:
+            config = public_free.Settings.load(public_secrets)
+            st.caption(f"OpenRouter · mode: live · {config.model} · public free-only · "
+                       f"minimum {MIN_STANDARD_MODEL_CALLS} calls · maximum {config.limits.max_model_calls} "
+                       f"· one trial at a time · 15 requests/minute. Free-model availability is not guaranteed.")
+        except public_free.PublicError:
+            st.caption("OpenRouter · mode: live · public free-only · minimum 14 calls; no requests authorized.")
+        st.info(f"{readiness}: {why} Remaining provider quota is unknown. Free models may be unavailable.")
+        if st.button("Run free live Tribunal", key="run_free", disabled=readiness != "Ready" or running):
+            trial_state.execute_trial("public_free", confirmed=accepted)
+            st.rerun()
     if not is_live and state.get("live_confirmed"):
         st.caption("Live confirmation is inactive while the offline mock demonstration is selected.")
 
@@ -238,7 +268,7 @@ def render_courtroom() -> None:
             "Run live Tribunal",
             key="run_live",
             type="primary",
-            disabled=(not is_live or not confirmed or running),
+            disabled=(not is_live or not confirmed or not private_ready or running),
             width="stretch",
         )
 

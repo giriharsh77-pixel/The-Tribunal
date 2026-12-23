@@ -37,6 +37,8 @@ def main() -> None:
     render_sidebar()
 
     page = st.session_state.get("nav", "Case Dossier")
+    if page != "Arguments":
+        st.session_state["_evidence_browser"] = False
     if page == "Case Dossier":
         render_dossier()
     elif page == "Live Courtroom":

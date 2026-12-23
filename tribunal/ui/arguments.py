@@ -19,10 +19,6 @@ def evidence_fact(fact_id) -> Optional[str]:
     return FACTS.get(fact_id)
 
 
-def _select_fact(fact_id: str) -> None:
-    st.session_state.selected_fact = fact_id
-
-
 def _run_demo() -> None:
     execute_trial("mock", confirmed=False)
 
@@ -37,13 +33,7 @@ def _render_fact_buttons(key: str, index: int, facts, context: str) -> None:
     for pos, fid in enumerate(valid_ids):
         label = fid if isinstance(fid, str) else repr(fid)
         with cols[pos % len(cols)]:
-            st.button(
-                label,
-                key=f"evidence_{key}_{index}_{label}",
-                on_click=_select_fact,
-                args=(fid if isinstance(fid, str) else "",),
-                help=f"Inspect citation {label}",
-            )
+            components.citation_button(fid, f"evidence_{key}_{index}_{label}", context)
 
 
 def _render_optional_structured(key: str, output: dict) -> None:
@@ -135,6 +125,14 @@ def _render_comparison(result: dict) -> None:
 
 
 def render_arguments() -> None:
+    if st.session_state.get("_evidence_browser"):
+        st.header("Evidence browser")
+        fid = st.selectbox("Agreed fact", list(FACTS), key="browser_fact")
+        components.fact_detail(fid, context="agreed record")
+        if st.button("Return to arguments", key="close_evidence"):
+            st.session_state["_evidence_browser"] = False
+            st.rerun()
+        return
     components.eyebrow("Recorded advocacy")
     st.header("Arguments")
     st.caption(

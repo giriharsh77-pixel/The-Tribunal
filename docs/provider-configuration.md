@@ -136,7 +136,55 @@ requires the Turn 05 server-side live policy, so legacy automation must set
 `TRIBUNAL_LIVE_ENABLED=true`, `TRIBUNAL_ALLOWED_OPERATORS`, `TRIBUNAL_OPERATOR_ID`, and for
 `scripts/run_all.sh`, `ALLOW_LIVE=1`. Offline `--provider mock` remains credential-free.
 
-## 6. Unsupported parameters and sanitized failures
+## 6. Public free-only execution (optional)
+
+Public free execution is a separate, narrowly scoped server-side lane. It is disabled by
+default and never changes the default Gemini private live provider or the generic live
+provider. It requires the server-side `OPENROUTER_API_KEY` (reused from the private
+OpenRouter lane) and never inherits `GEMINI_API_KEY`, generic OpenAI credentials,
+`TRIBUNAL_BASE_URL` or private operator settings.
+
+Configuration keys (all server-side, via environment or Streamlit Secrets):
+
+| Key | Purpose | Default |
+|---|---|---|
+| `TRIBUNAL_PUBLIC_FREE_ENABLED` | Enables the public free lane (`true` required) | unset (disabled) |
+| `TRIBUNAL_PUBLIC_FREE_MODEL` | `openrouter/free` or an administrator-approved `vendor/model:free` ID | `openrouter/free` |
+| `TRIBUNAL_PUBLIC_MAX_CALLS` | Per-trial model-call budget (bounded to 14–60) | `24` |
+| `TRIBUNAL_PUBLIC_MAX_RETRIES` | Bounded corrective retries (0–5) | `2` |
+| `TRIBUNAL_PUBLIC_COOLDOWN_SECONDS` | Per-session cooldown after a trial (1–86400) | `300` |
+
+Rejections at the configuration boundary: the enable flag must be `true`; the key must be
+present; the model must be `openrouter/free` or match `vendor/model:free`; any conflicting
+`TRIBUNAL_BASE_URL` is rejected; limit values must be integers within range.
+
+Rejections at the outbound request boundary: the request goes only to
+`https://openrouter.ai/api/v1/chat/completions` (host `openrouter.ai`, path
+`/api/v1/chat/completions`); the payload contains only `model`, `messages`, `temperature`,
+`max_tokens` and `provider` (with `allow_fallbacks: false` and zero `max_price`); no
+`models` routing parameter and no Gemini-specific reasoning parameters are sent. Paid
+models, arbitrary endpoints, browser overrides and cross-provider credential inheritance are
+rejected; there is no automatic fallback to Gemini, a paid OpenRouter model or another
+provider. HTTP attempts are bounded to one per invocation, and 429 responses trigger a
+server-side backoff from the `Retry-After` header (sanitized seconds) without consuming
+another attempt.
+
+Quota behavior (in-memory, process-local; resets on restart and is not shared across
+instances): one concurrent public trial per process, a shared 15 outbound HTTP requests per
+60-second window across all concurrent agents, a per-session cooldown after each trial, a
+per-trial call budget, a 300-second maximum trial duration, and bounded corrective retries.
+Remaining provider quota is unknown unless the deployment exposes a reliable lookup.
+
+Readiness statuses: `Ready`, `Configuration required`, `Temporarily unavailable`,
+`Quota exhausted`, `Trial already running` and `Confirmation required`. Readiness is checked
+when controls render and again immediately before execution.
+
+Requested model vs responding model: call-log records store `requested_model`, the
+client-selected model (`model_selection`: `free_router` or `fixed_free`) and the
+provider-reported `responding_model` when the response contains one; invalid or suspicious
+model strings are redacted and omitted.
+
+## 7. Unsupported parameters and sanitized failures
 
 Unsupported configuration fails explicitly before a request:
 

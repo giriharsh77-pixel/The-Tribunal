@@ -395,6 +395,9 @@ def _display_artifact(kind: str, title: str, fn, data: dict, source: str,
             "Legacy/unreviewed artifact: recorded values are preserved but no schema-v2 "
             "provenance is available. It is not silently reinterpreted."
         )
+    if data.get("model_selection"):
+        st.caption(f"Model selection: {esc(data['model_selection'])} · provider-reported models: "
+                   + esc(", ".join(data.get("responding_models", [])) or "not reported"))
     if data.get("synthetic") is True:
         st.warning(
             "Synthetic non-empirical demonstration — deterministic offline output, not an "
@@ -511,6 +514,9 @@ def render_research() -> None:
     if state.get("research_demo_error"):
         st.error(f"Mock demonstration could not complete: {state.research_demo_error}")
     demo = state.get("research_demo")
+    kinds = [("All", "All experiments")] + [(kind, title) for kind, _, title, _ in _KINDS]
+    selected_kind = st.selectbox("Experiment view", [kind for kind, _ in kinds],
+                                 format_func=dict(kinds).get, key="research_kind")
     if isinstance(demo, dict) and demo:
         st.warning(
             "Synthetic mock demonstration — generated offline with deterministic MockClient, "
@@ -521,7 +527,7 @@ def render_research() -> None:
         )
         cols = st.columns(2)
         for index, (kind, _filename, title, fn) in enumerate(_KINDS):
-            if kind not in demo:
+            if kind not in demo or selected_kind not in ("All", kind):
                 continue
             with cols[index % 2]:
                 _display_artifact(
@@ -535,6 +541,8 @@ def render_research() -> None:
     if available:
         st.subheader("Discovered saved artifacts")
         for kind, _filename, title, fn in _KINDS:
+            if selected_kind not in ("All", kind):
+                continue
             kind_entries = entries[kind]
             if not kind_entries:
                 continue

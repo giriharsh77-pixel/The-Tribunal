@@ -112,6 +112,12 @@ def test_mock_execution_completes_and_state_persists_without_duplicate_runs(monk
 def test_live_execution_requires_explicit_confirmation(monkeypatch):
     from tribunal import llm
 
+    monkeypatch.setenv("TRIBUNAL_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_MODEL", "test-model")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
+    monkeypatch.setenv("TRIBUNAL_LIVE_ENABLED", "true")
+    monkeypatch.setenv("TRIBUNAL_OPERATOR_ID", "test")
+    monkeypatch.setenv("TRIBUNAL_ALLOWED_OPERATORS", "test")
     def fail(*args, **kwargs):
         raise AssertionError("live provider must not be created without confirmation")
 

@@ -535,3 +535,15 @@ stages and 177 verified historical files. No new live result, commit or push.
 ## Final documentation review · 23 December 2026
 
 ChatGPT assisted with the page references. This supersedes the Turn 05 page-count estimate based on explicit breaks. The supplied rendering spans 16 pages, including the Mill ruling on page 13, Arendt on pages 14–15 and sources on page 16. No live inference was performed for this correction.
+
+## Build Turn 06 — Public free-only execution and UI corrections · 23 December 2026
+
+Turn 06 adds the server-side public OpenRouter free lane
+(`tribunal/public_free.py`), free-only enforcement at configuration and request
+boundaries, readiness/confirmation/quota management, requested-vs-responding model
+recording, UI navigation and evidence-browser fixes, research experiment filtering
+and prompt conciseness updates (`PROMPT_VERSION = "turn-06-v1"`). Private
+Gemini execution and the offline mock path are unchanged. The red run for the new
+tests was recorded before implementation; the full offline suite is green
+(164 passed). No live provider call, credential, commit, push or deployment was
+used. Historical `runs/` artifacts were hash-checked unchanged.

@@ -5,6 +5,8 @@ import copy
 import json
 import os
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +14,7 @@ from typing import Optional
 
 import streamlit as st
 
-from .. import llm
+from .. import llm, public_free
 from ..audit import build_audit_bundle, collect_bundle_files
 from ..audit_analysis import ISO_LIMITATIONS
 from ..llm import LLMError, sanitize_error_text, sanitize_visible_text
@@ -38,6 +40,7 @@ NAV_PAGES = [
 
 PROVIDER_MOCK = "Offline mock demonstration"
 PROVIDER_LIVE = "Live provider"
+PROVIDER_FREE = "Public free-only live"
 
 _DEFAULTS = {
     "nav": "Case Dossier",
@@ -91,13 +94,15 @@ def mode_label(mode: Optional[str]) -> str:
         return "Offline mock demonstration"
     if mode in ("openai", "gemini", "openrouter"):
         return f"Live provider ({mode})"
+    if mode in ("public_free", "live"):
+        return "Public free-only live (OpenRouter)"
     if isinstance(mode, str) and mode:
         return mode
     return "Not run yet"
 
 
 def is_live_mode(mode: Optional[str]) -> bool:
-    return mode in ("openai", "gemini", "openrouter", "live") or bool(
+    return mode in ("openai", "gemini", "openrouter", "public_free", "live") or bool(
         isinstance(mode, str) and mode.startswith("live")
     )
 
@@ -210,6 +215,8 @@ def reset_trial() -> None:
     st.session_state.trial_status = "idle"
     st.session_state.live_confirmed = False
     st.session_state.confirm_live = False
+    st.session_state.confirm_free = False
+    request_navigation("Live Courtroom")
 
 
 def _record_pre_run_failure(state, provider_mode: str, exc: BaseException) -> None:
@@ -241,7 +248,12 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
     if state.get("_trial_in_progress"):
         return False
 
-    if provider == "mock":
+    public = provider == "public_free"
+    if public:
+        is_live = True
+        resolved_provider = "public_free"
+        secrets = server_secrets()
+    elif provider == "mock":
         is_live = False
         resolved_provider = "mock"
         secrets: dict = {}
@@ -273,7 +285,21 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
             "Provider must be mock, gemini, openrouter or openai (generic live)."
         )
 
-    limits, limit_error = current_limits(secrets)
+    public_client = None
+    live_scope = None
+    if public:
+        try:
+            live_scope = public_free.public_trial(
+                secrets, confirmed=confirmed is True and state.get("confirm_free") is True,
+                cooldown_until=state.get("_free_until", 0))
+            public_client = live_scope.__enter__()
+            limits = public_client.settings.limits
+            state["_free_until"] = time.monotonic() + public_client.settings.cooldown
+        except LLMError as exc:
+            _record_pre_run_failure(state, provider, exc)
+            return False
+    else:
+        limits, limit_error = current_limits(secrets)
     if limits is None:
         err = LLMError(
             f"Invalid server-side execution limits: {limit_error}",
@@ -283,8 +309,7 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
         return False
 
     limiter = rate_limiter = None
-    live_scope = None
-    if is_live:
+    if is_live and not public:
         try:
             rate_limiter = get_live_rate_limiter(limits.rate_limit_per_minute)
             rate_key = llm.config_lookup("TRIBUNAL_OPERATOR_ID", secrets=secrets) or "live"
@@ -326,7 +351,9 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
     try:
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            if is_live:
+            if public:
+                client = public_client
+            elif is_live:
                 client = llm.make_client(
                     resolved_provider,
                     secrets=secrets,
@@ -335,10 +362,31 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
             else:
                 client = llm.make_client("mock")
             try:
-                result = run_case(
-                    client, client, root, seed=0,
-                    on_event=on_event, limits=limits, max_retries=limits.max_retries,
-                )
+                kwargs = dict(seed=0, on_event=on_event, limits=limits, max_retries=limits.max_retries)
+                if is_live:
+                    started = time.monotonic()
+                    progress = st.empty()
+                    with ThreadPoolExecutor(max_workers=1) as executor:
+                        future = executor.submit(run_case, client, client, root, **kwargs)
+                        while not wait([future], timeout=0.25).done:
+                            with lock:
+                                snapshot = list(events)
+                            last = snapshot[-1] if snapshot else {}
+                            used = max((e.get("used", 0) for e in snapshot), default=0)
+                            done = [e for e in snapshot if e["event"] == "agent_completed" and e.get("ok")]
+                            sent = f" · {public_client.used} outbound requests" if public_client else ""
+                            progress.caption(
+                                f"{last.get('agent') or 'Trial'} · {last.get('event', 'starting')} · "
+                                f"{last.get('stage', 'trial')} attempt {last.get('attempt', '—')} · "
+                                f"advocates {sum(e['stage']=='advocate' for e in done)}/4 · "
+                                f"judges {sum(e['stage']=='judge' for e in done)}/3 · "
+                                f"{used} invocations reserved{sent} · {limits.max_model_calls-used} remaining · "
+                                f"{int(time.monotonic()-started)} s"
+                            )
+                        result = future.result()
+                    progress.empty()
+                else:
+                    result = run_case(client, client, root, **kwargs)
                 artifacts, bundle = _capture_audit(root)
                 state.result = result
                 state.result_mode = resolved_provider
@@ -359,6 +407,21 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
                     str(exc) or type(exc).__name__, limit=500
                 ) or type(exc).__name__
                 state.error_category = _safe_category(exc, artifacts)
+                if public:
+                    records = []
+                    raw_log = artifacts.get("call_log.jsonl") or b""
+                    for line in raw_log.splitlines():
+                        try:
+                            records.append(json.loads(line))
+                        except (ValueError, TypeError):
+                            continue
+                    categories = {r.get("error_category") for r in records if isinstance(r, dict)}
+                    if "public_quota" in categories:
+                        state.error = "Public request quota exhausted. Wait before starting a new trial."
+                    elif "call_limit_exceeded" in categories:
+                        state.error = "Trial call budget exhausted. Inspect the failure audit before retrying."
+                    elif "public_unavailable" in categories:
+                        state.error = "Free provider unavailable or returned an invalid completion. Try later."
                 state.audit_artifacts = artifacts
                 state.audit_bundle = bundle
     except Exception as exc:
@@ -372,6 +435,8 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
         state.audit_artifacts = {}
         state.audit_bundle = None
     finally:
+        if public_client is not None:
+            state["_free_until"] = time.monotonic() + public_client.settings.cooldown
         if live_scope is not None:
             try:
                 live_scope.__exit__(None, None, None)

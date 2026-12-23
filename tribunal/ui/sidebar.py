@@ -6,7 +6,7 @@ import streamlit as st
 from ..facts import CASE_ID
 from . import components
 from .components import esc
-from .state import NAV_PAGES, PROVIDER_LIVE, PROVIDER_MOCK, is_live_mode, mode_label, reset_trial
+from .state import NAV_PAGES, PROVIDER_LIVE, PROVIDER_FREE, PROVIDER_MOCK, is_live_mode, mode_label, reset_trial
 
 
 def render_sidebar() -> None:
@@ -26,11 +26,12 @@ def render_sidebar() -> None:
             mode_text = f"{mode_label(mode)} · running"
         else:
             selected = state.get("provider_choice")
-            selected_mode = "live" if selected == PROVIDER_LIVE else "mock"
-            mode_text = (
-                "Live provider · not run yet" if selected == PROVIDER_LIVE
-                else f"{mode_label(selected_mode)} · not run yet"
-            )
+            if selected == PROVIDER_FREE:
+                mode_text = "Public free-only live (OpenRouter) · not run yet"
+            elif selected == PROVIDER_LIVE:
+                mode_text = "Live provider · not run yet"
+            else:
+                mode_text = f"{mode_label('mock')} · not run yet"
         trial_id = state.get("trial_id") or "Not available"
         rows = [
             ("Case", CASE_ID),

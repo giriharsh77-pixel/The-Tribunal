@@ -84,6 +84,22 @@ remains honestly empty.
   `manifest_sha256`, allow-listed operators, explicit exercise-leader approval and zero-call
   replay). No live fixture was fabricated or registered.
 
+## Turn 06 — public free-only execution and UI corrections
+
+Turn 06 adds a separate, disabled-by-default public OpenRouter free lane
+([tribunal/public_free.py](../tribunal/public_free.py)) with server-side settings
+`TRIBUNAL_PUBLIC_FREE_ENABLED`, `TRIBUNAL_PUBLIC_FREE_MODEL`,
+`TRIBUNAL_PUBLIC_MAX_CALLS`, `TRIBUNAL_PUBLIC_MAX_RETRIES` and
+`TRIBUNAL_PUBLIC_COOLDOWN_SECONDS`; it reuses `OPENROUTER_API_KEY`, enforces free-only
+model/endpoint rules at configuration and request boundaries, one concurrent trial,
+a shared 15-request/minute window, per-session cooldown, bounded call/retry/duration
+limits, explicit confirmation and readiness rechecks. Requested vs responding model
+metadata is recorded; Gemini remains the default private live provider. UI fixes:
+Start new trial resets and opens the Live Courtroom, Explore evidence opens the evidence
+browser, evidence citation buttons resolve the agreed fact, research experiment selection
+filters charts, private run buttons reflect backend readiness, prompts are concise
+(`PROMPT_VERSION = "turn-06-v1"`).
+
 ## Verification and remaining limitations
 
 - Final offline suite: `132 passed in 45.40s` (clean env, mock/false); targeted Turn 05

@@ -184,6 +184,30 @@ parameters (for example `reasoning_effort` on OpenRouter) fail explicitly with a
 configuration error. See [docs/provider-configuration.md](docs/provider-configuration.md) for the
 complete variable table, alias list, precedence examples and live-switching rules.
 
+## Public free-only execution (optional)
+
+Turn 06 adds a separate, disabled-by-default public OpenRouter free lane. It is configured
+server-side only and never changes the default Gemini private live provider.
+
+Keys (environment or Streamlit Secrets): `TRIBUNAL_PUBLIC_FREE_ENABLED=true`,
+`TRIBUNAL_PUBLIC_FREE_MODEL` (`openrouter/free` or an administrator-approved
+`vendor/model:free`), `TRIBUNAL_PUBLIC_MAX_CALLS` (default 24), `TRIBUNAL_PUBLIC_MAX_RETRIES`
+(default 2), `TRIBUNAL_PUBLIC_COOLDOWN_SECONDS` (default 300) and the reused
+`OPENROUTER_API_KEY`. The public path uses only the official OpenRouter endpoint, rejects
+paid models, arbitrary endpoints, browser overrides and cross-provider credential
+inheritance, allows no paid fallback, and enforces one concurrent trial per process, a
+shared 15 outbound requests per 60 seconds window, a per-trial call budget, one HTTP attempt
+per invocation and a 300-second maximum trial duration. Readiness statuses and confirmation
+are required; remaining provider quota is unknown unless the deployment exposes a lookup.
+
+The Live Courtroom exposes the **Public free-only live** provider choice, a free-trial
+confirmation, readiness status and the run button. `Start new trial` resets the session and
+opens the Live Courtroom configuration; **Explore evidence** opens the evidence browser;
+citation buttons resolve the underlying agreed fact immediately.
+
+See [docs/provider-configuration.md](docs/provider-configuration.md) and
+[docs/deployment.md](docs/deployment.md) for details.
+
 ## Public demo and live execution safeguards
 
 The supported public deployment mode is `TRIBUNAL_PROVIDER=mock` with live execution disabled.
@@ -392,6 +416,8 @@ and never overwritten or mass-edited. Reproducibility caveats and exact recorded
 | [Final verification](docs/final-verification.md) | Turn 05 red/green evidence, final suite, clean-copy/hash checks and remaining gaps. |
 | [Turn 05 verification](docs/verification/turn-05.md) | Commands, observed outputs, failing-first record and boundary notes. |
 | [Turn 05 development log](docs/development/turn-05.md) | Decisions, defects corrected, files and implementation details. |
+| [Turn 06 verification](docs/verification/turn-06.md) | Offline suite, red/green evidence, lint, batch smoke, browser checks and remaining limitations. |
+| [Turn 06 development log](docs/development/turn-06.md) | Public free-only lane design, quota/readiness enforcement, UI corrections and files changed. |
 | [Requirements traceability](docs/requirements-traceability.md) | TRB requirement-to-code/test/evidence matrix. |
 | [Runtime audit reference](docs/runtime-audit.md) | Artifact schemas, context capture, redaction and integrity verification. |
 | [Recorded fixture process](fixtures/recorded/README.md) | Sanitization, approval, `manifest_sha256` registration and zero-call replay validation. |
@@ -447,6 +473,18 @@ requirements-dev.txt       pinned pytest/ruff development tooling
 - **Future proposed work.** Manual per-draft approve/reject editing, durable cross-worker
   rate/cost accounting, formal accessibility audit and committed baseline/model-revision
   pinning remain proposed.
+
+## Turn 06 status
+
+Turn 06 adds the server-side public OpenRouter free-only lane (`tribunal/public_free.py`),
+readiness/confirmation/quota enforcement at the configuration and request boundaries,
+requested-vs-responding model recording, evidence browser navigation, evidence citation
+resolution, research experiment filtering, start-new-trial navigation fixes and prompt
+conciseness updates (`PROMPT_VERSION = "turn-06-v1"`). All 164 offline tests pass
+(146 baseline + 18 new Turn 06 tests); Ruff critical checks and offline mock smoke checks
+pass; desktop and mobile browser checks were exercised locally. Online behavior (real
+OpenRouter free requests, 429/timeout/malformed responses, deployment Secrets) remains
+unverified.
 
 ## Turn 05 status
 

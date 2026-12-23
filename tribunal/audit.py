@@ -411,6 +411,11 @@ class TrialAudit:
         )
         metrics["execution_limits"] = self.limits.snapshot()
         metrics["model_calls_reserved"] = self.call_budget.used
+        if getattr(self.adv_client, "model_selection", None):
+            metrics.update(model=self.adv_client.model, model_selection=self.adv_client.model_selection,
+                           responding_models=sorted({rec["responding_model"] for rec in records
+                                                     if rec.get("responding_model")}),
+                           outbound_requests=self.adv_client.used)
         _write_json(self.out_dir / ISOLATION_FILENAME, isolation)
         _write_json(self.out_dir / EVIDENCE_FILENAME, trace)
         _write_json(self.out_dir / METRICS_FILENAME, metrics)

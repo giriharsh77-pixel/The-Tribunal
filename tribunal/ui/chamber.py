@@ -9,10 +9,6 @@ from .components import empty_state, esc
 from .state import execute_trial
 
 
-def _select_fact(fact_id: str) -> None:
-    st.session_state.selected_fact = fact_id
-
-
 def _run_demo() -> None:
     execute_trial("mock", confirmed=False)
 
@@ -45,13 +41,7 @@ def _render_judge(key: str, record: dict) -> None:
                 for pos, fid in enumerate(facts):
                     label = fid if isinstance(fid, str) else repr(fid)
                     with cols[pos % len(cols)]:
-                        st.button(
-                            label,
-                            key=f"judge_{key}_reason_{idx}_{label}",
-                            on_click=_select_fact,
-                            args=(fid if isinstance(fid, str) else "",),
-                            help=f"Inspect citation {label}",
-                        )
+                        components.citation_button(fid, f"judge_{key}_reason_{idx}_{label}", name)
         questions = output.get("questions")
         if isinstance(questions, list) and questions:
             st.caption("Assigned questions applied (five questions).")
@@ -67,13 +57,7 @@ def _render_judge(key: str, record: dict) -> None:
                         for pos, fid in enumerate(qfacts):
                             label = fid if isinstance(fid, str) else repr(fid)
                             with cols[pos % len(cols)]:
-                                st.button(
-                                    label,
-                                    key=f"judge_{key}_question_{q_idx}_{label}",
-                                    on_click=_select_fact,
-                                    args=(fid if isinstance(fid, str) else "",),
-                                    help=f"Inspect citation {label}",
-                                )
+                                components.citation_button(fid, f"judge_{key}_question_{q_idx}_{label}", name)
         limits_application = output.get("limits_application")
         if isinstance(limits_application, str) and limits_application.strip():
             st.caption(f"Framework limits applied: {esc(limits_application)}")

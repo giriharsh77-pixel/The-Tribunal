@@ -110,6 +110,9 @@ def _append_call_log(audit: TrialAudit, *, client, call_id: str, agent: Optional
         "stage": stage,
         "attempt": attempt_no,
         "attempt_kind": _call_attempt_kind(stage, attempt_no),
+        "requested_model": getattr(client, "model", "?"),
+        "responding_model": getattr(observer, "responding_model", None),
+        "model_selection": getattr(client, "model_selection", "configured"),
         "parent_call_id": parent_call_id,
         "started_at": started_at,
         "ended_at": ended_at,
@@ -244,7 +247,9 @@ def call_with_validation(
         raw = None
         try:
             if audit is not None:
-                audit.reserve_model_call()
+                used = audit.reserve_model_call()
+                audit.emit_event("call_reserved", stage=stage, agent=agent, attempt=attempt_no,
+                                 used=used)
             raw = invoke_client(
                 client, route, system_visible, current_user,
                 temperature=temperature, observer=observer,

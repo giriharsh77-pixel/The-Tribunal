@@ -5,11 +5,12 @@ The mock backend receives routing information outside the model-visible system p
 """
 from __future__ import annotations
 
+import json
 from typing import Dict, List
 
 from .facts import render_charge_sheet
 
-PROMPT_VERSION = "turn-05c-v1"
+PROMPT_VERSION = "turn-06-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -167,6 +168,7 @@ def render_advocate_output(key: str, p: Dict, out: Dict) -> str:
         f"  {i}. {a['point']} (facts: {', '.join(a['facts'])})" for i, a in enumerate(out["argument"], 1)
     )
     sa = out["strongest_against"]
+    supplemental = {k: out[k] for k in ("tone", "admissions", "open_questions") if k in out}
     return (
         f"=== {p['name']} ({p['side']}, speaking for {p['speaks_for']}) ===\n"
         f"Position: {out['position']}\n"
@@ -174,6 +176,8 @@ def render_advocate_output(key: str, p: Dict, out: Dict) -> str:
         f"Strongest point against: {sa['statement']}\n  Answer: {sa['answer']}\n"
         f"Doubt: {out['doubt']}\n"
         f"Closing: {out['closing']}"
+        + ("\nAdditional advocate fields: " + json.dumps(supplemental, ensure_ascii=False,
+                                                        separators=(",", ":")) if supplemental else "")
     )
 
 
@@ -222,6 +226,7 @@ love, sworn loyalty and a competing claim, not calculated deceit or political mo
 Allow a grounded, explicitly labeled inference or moral
 judgment even if you disagree; check its factual premises. Do not demand proof of a
 conditional forecast as though it were a statement of fact.
+Keep each finding brief: quote only the affected clause, not the full draft.
 For each finding give one string in this exact five-part format (repeat a path if necessary):
 /argument/0/point | quoted problematic claim | relevant evidence or assignment | reason for rejection | correction type
 Use a zero-based slash path to the smallest affected field; identify its facts field separately

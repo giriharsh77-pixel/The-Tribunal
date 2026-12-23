@@ -68,6 +68,16 @@ def meta_card(label: str, value: str) -> None:
     )
 
 
+def citation_button(fid, key: str, context: str) -> None:
+    def select():
+        st.session_state.selected_fact = fid
+        st.session_state["_active_citation"] = key
+
+    st.button(str(fid), key=key, on_click=select, help=f"Inspect citation {fid}")
+    if st.session_state.get("_active_citation") == key:
+        fact_detail(fid, context=context)
+
+
 def fact_detail(fact_id: Optional[str], *, context: str = "") -> None:
     """Render an interactive evidence reference resolution.
 

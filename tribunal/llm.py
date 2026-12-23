@@ -62,6 +62,9 @@ def _notify_response(content: str, data: dict) -> None:
     observer = _ACTIVE_OBSERVER.get()
     if observer is not None and hasattr(observer, "on_response"):
         observer.on_response(content, _normalize_usage(data.get("usage")))
+        model = data.get("model")
+        if isinstance(model, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,160}", model):
+            observer.responding_model = sanitize_visible_text(model)
 
 
 def invoke_client(client, route: Optional[Tuple[str, str]], system: str, user: str,

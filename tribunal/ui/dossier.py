@@ -19,11 +19,12 @@ from ..facts import (
 from ..profiles import ADVOCATES, JUDGES
 from . import components
 from .components import esc
-from .state import PROVIDER_LIVE, execute_trial, navigate, request_navigation
+from .state import PROVIDER_LIVE, execute_trial, request_navigation
 
 
 def _explore_evidence() -> None:
     st.session_state.selected_fact = "F1"
+    st.session_state["_evidence_browser"] = True
     request_navigation("Arguments")
 
 
@@ -36,7 +37,7 @@ def _configure_live() -> None:
 
 def _run_demo() -> None:
     execute_trial("mock", confirmed=False)
-    navigate("Live Courtroom")
+    request_navigation("Live Courtroom")
 
 
 def render_dossier() -> None:

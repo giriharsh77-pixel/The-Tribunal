@@ -56,6 +56,9 @@ def client_snapshot(client: Any) -> Dict[str, Any]:
     snapshot = dict(snapshot)
     snapshot["model"] = getattr(client, "model", snapshot.get("model", "?"))
     snapshot["execution_mode"] = execution_mode(client)
+    if getattr(client, "model_selection", None):
+        snapshot.update(model_selection=client.model_selection, execution_policy="public_free_only",
+                        requested_model=client.model, max_http_attempts=1)
     return snapshot
 
 
@@ -99,4 +102,9 @@ def source_run_provenance(run_dir: Path, result: dict) -> Dict[str, Any]:
         "execution_mode": result.get("execution_mode") or "unknown",
         "generator_models": generator_models_from_result(result),
         "prompt_version": result.get("prompt_version"),
+        "model_selection": {
+            role: config["model_selection"] for role, config in
+            (result.get("provider_config") or {}).items()
+            if isinstance(config, dict) and "model_selection" in config
+        },
     }

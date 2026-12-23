@@ -125,7 +125,40 @@ All of the following are enforced server-side, never from browser-submitted stat
 - **No live deployment was performed in Turn 05.** No live call, credential or cloud settings
   were exercised; see [final-verification.md](final-verification.md).
 
-## 6. Controlled live operator setup (only with real access control)
+## 6. Public OpenRouter free-only deployment (optional)
+
+Public free execution is disabled by default and is a separate lane from the private Gemini
+live provider. Deployment settings (Streamlit Secrets or environment):
+
+```toml
+TRIBUNAL_PUBLIC_FREE_ENABLED = "true"
+TRIBUNAL_PUBLIC_FREE_MODEL = "openrouter/free"   # or a fixed vendor/model:free id
+TRIBUNAL_PUBLIC_MAX_CALLS = "24"
+TRIBUNAL_PUBLIC_MAX_RETRIES = "2"
+TRIBUNAL_PUBLIC_COOLDOWN_SECONDS = "300"
+OPENROUTER_API_KEY = "replace-with-openrouter-api-key"
+```
+
+Requirements and guarantees:
+
+- Only `openrouter/free` or an administrator-approved `vendor/model:free` ID is accepted;
+  paid models, arbitrary endpoints, browser overrides and cross-provider credential
+  inheritance are rejected at configuration and at the outbound request boundary
+  (official endpoint `https://openrouter.ai/api/v1/chat/completions` only; no
+  `models` routing parameter and no Gemini reasoning parameters).
+- One concurrent public trial per process, a shared 15 outbound HTTP requests per 60
+  seconds window across all concurrent agents, a per-session cooldown (300 s default),
+  a per-trial call budget (default 24), one HTTP attempt per invocation, bounded corrective
+  retries (default 2) and a 300-second maximum trial duration.
+- 429 responses honor the provider `Retry-After` (sanitized seconds) and fail the run
+  without automatic fallback; the failure audit is preserved and downloadable.
+- Remaining provider quota is unknown unless the deployment exposes a reliable lookup;
+  the UI states that explicitly.
+- Private Gemini execution (`TRIBUNAL_LIVE_ENABLED`, operator allow-list) is unchanged.
+
+Full key and boundary reference: [provider-configuration.md](provider-configuration.md).
+
+## 7. Controlled live operator setup (only with real access control)
 
 1. Restrict access with an external authenticated layer or a private single-operator
    deployment. Confirm no untrusted visitor can reach the app.
@@ -142,7 +175,7 @@ All of the following are enforced server-side, never from browser-submitted stat
    [`fixtures/recorded/README.md`](../fixtures/recorded/README.md). Do not register unapproved,
    synthetic, sanitized-incompletely or failed runs.
 
-## 7. Verification commands
+## 8. Verification commands
 
 ```sh
 # Full offline suite (no network, no .env read)
