@@ -337,7 +337,7 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
             try:
                 result = run_case(
                     client, client, root, seed=0,
-                    on_event=on_event, limits=limits,
+                    on_event=on_event, limits=limits, max_retries=limits.max_retries,
                 )
                 artifacts, bundle = _capture_audit(root)
                 state.result = result

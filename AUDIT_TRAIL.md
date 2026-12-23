@@ -521,3 +521,17 @@ documents each advocate and the fresh-run decision. The [verification record](do
 identifies exact tested sources, failing-first evidence, 141 passing offline tests,
 mock-only batch results and all 157 unchanged historical files. No new live result,
 commit, push or deployment.
+
+## Turn 05C — Semantic review consistency · 23 December 2026
+
+GPT-6.2 Astra (`openai/gpt-6.2-astra`, OpenCode), from `bb3bd0a`.
+The [development record](docs/development/turn-05c.md) compares all three
+Daenerys drafts in the low-reasoning Gemini run. Corrected reviewer coverage,
+generation and repair instructions, admission attribution and courtroom retry
+configuration. No runtime provider change. [Verification](docs/verification/turn-05c.md):
+4 red failures, 5 targeted tests green, 146 full-suite passes, six mock batch
+stages and 177 verified historical files. No new live result, commit or push.
+
+## Final documentation review · 23 December 2026
+
+ChatGPT assisted with the page references. This supersedes the Turn 05 page-count estimate based on explicit breaks. The supplied rendering spans 16 pages, including the Mill ruling on page 13, Arendt on pages 14–15 and sources on page 16. No live inference was performed for this correction.

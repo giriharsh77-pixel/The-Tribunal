@@ -84,7 +84,7 @@ def _admission(text: str, facts: list[str], *, basis: str = "agreed_fact") -> di
         "facts": list(facts),
         "basis": basis,
         "evidence_class": (
-            "role_profile_instruction" if profile_instruction else "agreed_fact"
+            "role_profile_instruction" if profile_instruction else basis
         ),
         "support_status": "unverified_semantic",
     }
@@ -94,7 +94,7 @@ def _admission(text: str, facts: list[str], *, basis: str = "agreed_fact") -> di
         entry["not_independent_evidence"] = True
         entry["independent_evidence"] = False
     else:
-        entry["independent_evidence"] = True
+        entry["independent_evidence"] = basis == "agreed_fact"
     return entry
 
 
@@ -346,8 +346,8 @@ _DAENERYS_OPEN = _open_questions({
         ["F3", "F6"],
     ),
     "Motive": (
-        "Jon acted from fear for his family and from Tyrion's persuasion, as well as love. A mix "
-        "of motives does not make a private killing a public judgment.",
+        "Tyrion warned Jon about his sisters. Inference from that warning: Jon may have feared "
+        "for them. Neither the warning nor Jon's love establishes which motive decided him.",
         ["F5", "F7"],
     ),
     "Proportion": (
@@ -365,8 +365,8 @@ _DAENERYS_OPEN = _open_questions({
 
 DAENERYS = {
     "position": (
-        "The killing was not justified because Jon carried out a private execution on guesses "
-        "about what Daenerys might do, without trial, warning or lawful authority."
+        "The killing was not justified because, in my judgment, Jon had no right to execute "
+        "Daenerys alone without trial or warning."
     ),
     "argument": [
         {
@@ -388,12 +388,11 @@ DAENERYS = {
         },
         {
             "point": (
-                "Jon did not test other ways to oppose her: the facts show he had his own rival "
-                "claim and close access to meet her alone. My guess is that Jon could have "
-                "withdrawn his support, warned others or opposed her publicly instead of doing "
-                "privately the very violence he claimed to stop."
+                "Jon asked for mercy and understood my answer as a refusal. That exchange "
+                "matters, but it does not establish that every other option was closed. "
+                "What F6 establishes is that I had no trial and no warning."
             ),
-            "facts": ["F6", "F7"],
+            "facts": ["F5", "F6"],
         },
     ],
     "strongest_against": {
@@ -403,10 +402,8 @@ DAENERYS = {
             "for innocent people."
         ),
         "answer": (
-            "Those fears were rational, but they remained fears about what she might do next. The "
-            "facts also show she was not attacking Jon and that he used deceit and gave no "
-            "warning. Fear explains his choice; it does not turn a private killing into a public "
-            "judgment."
+            "That is a reason to take the danger seriously. F6 says she was not attacking "
+            "Jon and had no warning. Given his oath, I judge that a betrayal."
         ),
     },
     "doubt": (
@@ -417,10 +414,8 @@ DAENERYS = {
     "closing": (
         "The destruction of King's Landing is not in dispute, and I do not deny it. But "
         "punishing that wrong does not answer the separate question of who gave Jon the right to "
-        "kill. She was not attacking him when he stabbed her; he used deceit, gave no warning and "
-        "held no process even among those who might support him. Fear for his sisters and "
-        "Tyrion's advice cannot convert a private killing into lawful judgment. I ask the judges "
-        "to reject the claim that one man's guess can justify killing a ruler."
+        "kill. I was not attacking him. There was no warning and no trial. In my judgment, "
+        "his oath makes that a betrayal; it tells us nothing certain about his purpose."
     ),
     "tone": (
         "Commanding and morally certain while tied to the evidence; Daenerys shows hurt and "
@@ -429,11 +424,12 @@ DAENERYS = {
     "admissions": [
         _admission("The attack went on after the surrender at King's Landing.", ["F2"]),
         _admission("Ordinary people were killed along with soldiers.", ["F2"]),
-        _admission("Daenerys's public speech announced more wars to free other lands.", ["F4"]),
-        _admission("People who disagreed with her had good reason to fear her.",
-                   ["F2", "F4", "F5"]),
-        _admission("Her power made it dangerous to oppose her by ordinary means.",
-                   ["F1", "F2"]),
+        _admission("Inference from F4: my speech about freeing other lands announced more wars.",
+                   ["F4"], basis="inference"),
+        _admission("Inference from F2 and F5: people who disagreed had good reason to fear me.",
+                   ["F2", "F5"], basis="inference"),
+        _admission("Inference from F1: my military power made it dangerous to oppose me by ordinary means.",
+                   ["F1"], basis="inference"),
     ],
     "open_questions": _DAENERYS_OPEN,
 }

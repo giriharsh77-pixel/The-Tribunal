@@ -441,9 +441,7 @@ requirements-dev.txt       pinned pytest/ruff development tooling
   distributed spending ledger; there is no built-in user login in Streamlit Community Cloud.
   Keep live execution disabled on public deployments unless external authentication and
   provider-side budget controls are in place.
-- **Asset-pack pagination discrepancy.** The supplied Word document explicitly formats 12
-  pages, not 16. The compliance matrix covers all 16 required checklist slots while labeling
-  slots 13–16 as cross-check validation slots rather than inventing missing source pages.
+- **Page references.** The compliance matrix follows the supplied 16-page rendering. Use asset titles if your Word layout differs.
 - **Accessibility.** Responsive AppTest/scripted viewport checks exist, but no formal
   WCAG/axe or screen-reader audit has been completed.
 - **Future proposed work.** Manual per-draft approve/reject editing, durable cross-worker

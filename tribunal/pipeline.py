@@ -500,7 +500,9 @@ def call_with_validation(
         feedback = list(dict.fromkeys([*feedback, *errors]))
         draft_text = json.dumps(reviewed_base, ensure_ascii=False) if reviewed_base is not None else raw_text
         instruction = (
-            "Return only a JSON object mapping exactly these paths to their corrected values: "
+            "Resolve every identified problem within each affected field. Check the rest of "
+            "that field for the same evidence errors. Return only a JSON object mapping "
+            "exactly these paths to their corrected values: "
             + json.dumps(repair_paths)
             if repair_paths else
             "Return a complete corrected JSON object. Preserve unaffected fields, admissions, "

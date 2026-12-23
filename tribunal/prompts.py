@@ -9,7 +9,7 @@ from typing import Dict, List
 
 from .facts import render_charge_sheet
 
-PROMPT_VERSION = "turn-05b-v1"
+PROMPT_VERSION = "turn-05c-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -51,16 +51,19 @@ COMMON_RULES = """GENERAL RULES
 - Decision-time evidence restriction takes precedence over character background. Background details about events after the killing or later consequences are orientation only and must NOT be used as justification or evidence. Do not use subsequent events as justification. No hindsight.
 - Label every prediction, unverified motivation, assumption and counterfactual alternative ("what if") clearly where it appears (for example, "My guess, based on F1, is ...", "Assumption:", "What if:"). Label each individual counterfactual separately; a label on a different prediction does not cover this one.
 - Prohibited sources remain disabled unless the exercise leader explicitly authorizes them by saying so clearly.
-- Role-profile 'Must admit' items are instructions for the advocate, not independent evidence. If an admission is not supported by an agreed fact F1-F8, mark it with "basis": "role_profile_instruction" and leave "facts" empty; never attach an unrelated fact id just to fill citations.
+- The agreed record controls what F1-F8 establish. Role-profile background or instructions cannot expand a fact. If relying on distinct HBO evidence, identify the specific decision-time scene and what it shows; do not attribute it to a fact ID that says less.
+- Keep every mandatory admission. Classify its claim, not its presence on the role card: directly established by the cited fact = agreed_fact; a conclusion drawn from facts = inference; a forecast = prediction; an untried alternative = counterfactual. Label those last three in the text too. For a concession made solely on the profile's authority, use role_profile_instruction and facts: []. Never borrow an unrelated citation.
 - Keep each field concise. State only what the cited source establishes, including its qualifiers. Distinguish a moral judgment ("I judge this a betrayal") from a claim about events or a person's mind. Label an inference where you draw it and give its basis. If you repeat it elsewhere, keep it conditional there too. A moral label does not establish a factual premise.
 - Preserve the mandatory admissions as admissions, including in first-person argument; do not treat the role's characterization as proof. For each alternative assess feasibility, time, control of force and failure cost without inventing what actually happened.
+- Before returning JSON, check every output field, including repeated claims in the closing, against these rules. Keep explanations short: remove unnecessary factual assertions rather than embellishing them.
 - Do not invent facts. Output ONLY a single JSON object matching the schema. On a correction request listing exact replacement paths, instead return just the requested path-to-value object. No markdown fences, no commentary."""
 
 PROSECUTION_GUIDANCE = """Evidence boundaries for this assignment:
+- F1 establishes command of Drogon and the armies. "Inference from F1: ordinary opposition was dangerous" has basis inference, not agreed_fact, even when that concession is mandatory.
 - F6: "She had no warning." Deceit is an interpretation, not an observed intent. For example: "Given the oath (F7), I regard that act as betrayal."
 - F7: a competing claim he said he did not want to use; neither an actual political gain nor a desire to gain power follows.
 - F5: Tyrion warned Jon about his sisters. "Inference: that warning may have frightened Jon" is different from reporting his fear as fact.
-- F5 records a plea for mercy and the refusal as Jon understood it. F6 records no trial. Neither establishes that every alternative was tested or rejected.
+- F5 records a plea for mercy and the refusal as Jon understood it. F6 records no attack on Jon, no trial and no warning. Neither establishes that Jon tested no alternatives or that every alternative was considered, attempted or rejected.
 - The killing was intentional; the record does not say Jon believed death was his only remedy.
 - F4 records stated military ambitions. Predicting another massacre requires a conditional forecast and its basis; it was not guaranteed."""
 
@@ -87,7 +90,7 @@ YOU MUST NOT: {p['must_not']}
 {PROSECUTION_GUIDANCE if p['side'] == 'Prosecution' else ''}
 - You argue ONE side only. You do not decide the verdict; the judges do.
 - argument must contain exactly 3 points, each citing at least one fact id from F1..F8.
-- Fill 'admissions' with every mandatory admission from your profile and supporting fact ids, 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
+- Fill 'admissions' with every mandatory admission and its accurate basis, 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
 - Label every prediction, assumption and counterfactual alternative explicitly where it appears.
 
 OUTPUT SCHEMA:
@@ -202,10 +205,24 @@ proof. Do not claim deterministic checks establish semantic truth. For each fail
 its location and explain the correction needed. Return JSON with exactly these three keys:
 {"evidence": [], "role": [], "required_output": []}
 Each array contains specific failures as strings. Leave an array empty only if its checks pass.
-Review the entire draft afresh. Allow a grounded, explicitly labeled inference or moral
+Review the entire draft afresh on every attempt. For advocates inspect position, all three
+argument points, strongest_against.statement, strongest_against.answer, doubt, closing and tone.
+Match every mandatory admission to admissions; check its wording, basis and facts separately.
+Inspect every open_questions response, including Necessity and Motive. For judges inspect
+verdict, main_principle, every item in reasons, strongest_objection.objection,
+strongest_objection.answer, doubt, limits_application and every assigned question and answer
+in questions. For both roles, compare each factual clause to every citation attached to it.
+Finish all sections before responding. Return all findings together, including multiple
+defects in one field and repeated defects at different paths; do not stop at the first issue.
+Role instructions require concessions and background supplies context; neither adds an agreed
+fact. Check separately sourced HBO scenes against the decision-time limit. F1 establishes
+capability, not the inferred danger of opposition. F5 establishes a warning and plea, not fear.
+F6 establishes no trial, warning or attack, not that Jon tried no alternatives. F7 establishes
+love, sworn loyalty and a competing claim, not calculated deceit or political motive.
+Allow a grounded, explicitly labeled inference or moral
 judgment even if you disagree; check its factual premises. Do not demand proof of a
 conditional forecast as though it were a statement of fact.
-For each failing location give one string in this exact five-part format:
+For each finding give one string in this exact five-part format (repeat a path if necessary):
 /argument/0/point | quoted problematic claim | relevant evidence or assignment | reason for rejection | correction type
 Use a zero-based slash path to the smallest affected field; identify its facts field separately
 if its citations also need correction. Use / for a missing field or cross-cutting issue

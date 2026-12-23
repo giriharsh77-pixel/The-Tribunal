@@ -8,6 +8,14 @@ Resume [Turn 05B](docs/development/turn-05b.md) in OpenCode. Requested coding mo
 
 ## Current state
 
+Turn 05C: [attempt comparison](docs/development/turn-05c.md) shows that the
+low-reasoning Gemini trial stopped on previously present evidence issues during
+successive reviews of Daenerys. The new reviewer requests all findings across
+every field at once; evidence basis and whole-field repair instructions are explicit.
+The courtroom honors the configured retry limit (default two).
+[Offline verification](docs/verification/turn-05c.md): 146 tests passed; live
+review completeness with the new prompt has not been measured.
+
 Turn 05B supersedes the Turn 05 verification status below for reasoning retries:
 the specified December 23 Gemini trial stopped before judging on prosecution
 attribution errors. Corrective retries now preserve unaffected fields when findings
@@ -62,9 +70,7 @@ remains honestly empty.
 - **Case-pack compliance and docs (`docs/case-pack-compliance.md`, `docs/deployment.md`,
   `docs/provider-configuration.md`, `docs/evaluation-methodology.md`,
   `docs/final-verification.md`, `docs/verification/turn-05.md`, `README.md`).** Compliance matrix
-  maps all 16 checklist slots with page source, implementation, verification, status and remaining
-  verification. The supplied `.docx` explicitly formats 12 pages; slots 13–16 are labeled
-  cross-check checklist slots rather than invented pages. README has 22 sections covering
+  maps the 16-page rendering by asset, implementation, checks and limitations. README has 22 sections covering
   architecture, restrictions, attribution, synthetic labels, provider config, safeguards,
   deployment, recorded-trial workflow, experiments, artifacts, CI, tests, security and limits.
 - **CI and configuration (`.github/workflows/ci.yml`, `requirements.txt`,

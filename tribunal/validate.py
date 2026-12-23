@@ -178,15 +178,8 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
                     # Profile-mandated admissions are role instructions, not independent
                     # evidence; they may carry no fact id rather than an unrelated one.
                     facts = admission.get("facts", [])
-                    if not isinstance(facts, list):
-                        errors.append(f"admission {i}: 'facts' must be a list when present.")
-                        continue
-                    for f in facts:
-                        if not isinstance(f, str) or f not in FACTS:
-                            errors.append(
-                                f"admission {i}: unknown or malformed fact id {f!r}. "
-                                f"Valid ids: {', '.join(FACTS)}."
-                            )
+                    if facts != []:
+                        errors.append(f"admission {i}: a profile-only instruction needs empty 'facts'.")
                 elif basis in ("agreed_fact", "inference", "prediction", "counterfactual"):
                     _check_fact_list(admission.get("facts"), f"admission {i}", errors)
                 else:

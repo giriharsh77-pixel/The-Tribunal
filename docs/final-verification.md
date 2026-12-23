@@ -28,8 +28,7 @@ Turn 05 engineering and deployment-readiness work is complete and verified offli
   simulated/synthetic review explicitly `semantic_approval: false`, `human_verification:
   not_performed`; mock/synthetic experiments and evaluations are `synthetic: true`,
   `empirical_measurement: false`.
-- **Compliance, CI and workflow docs:** honest 16-slot compliance matrix (12 formatted source
-  pages plus 4 labeled cross-check slots), offline mock-only least-privilege CI, placeholder-only
+- **Compliance, CI and workflow docs.** The matrix follows the 16-page rendering. Offline CI uses mock calls, placeholder-only
   configuration examples, deployment/provider/evaluation/final-verification docs, and exact
   sanitization/approval/manifest-hash/zero-call replay workflow.
 
@@ -102,7 +101,6 @@ provider credentials and no `secrets.` references. `.env.example` and
 - **Recorded fixtures:** none approved/registered; the registry is honestly empty and the
   approval workflow in [fixtures/recorded/README.md](../fixtures/recorded/README.md) still
   requires an authorized operator and exercise-leader approval.
-- **Asset pagination:** supplied Word file formats 12 pages; checklist slots 13–16 are explicitly
-  cross-check slots, not fabricated source pages.
+- **Asset pagination.** Word pagination varies. Locate passages by asset title and the page numbers in the supplied 16-page rendering.
 - **Other:** CI action versions use major tags rather than SHA pins; no formal WCAG/axe or
   screen-reader audit; no committed baseline/model-revision pinning workflow.
