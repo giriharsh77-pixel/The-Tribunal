@@ -552,6 +552,23 @@ CURATED_ADVOCATES = {
     "grey_worm": GREY_WORM,
 }
 
+# Stable identifiers make structural coverage auditable without pretending that
+# an identifier proves the semantic truth of a concession.
+_ADMISSION_IDS = {
+    "jon": ["unarmed", "deceived_trust", "no_public_process", "tyrion_influence", "possible_turmoil"],
+    "tyrion": ["raised_daenerys", "betrayed_varys", "misjudged", "needs_atonement", "prediction_not_proof", "uncertainty"],
+    "daenerys": ["attack_after_surrender", "civilians_killed", "speech_more_wars", "fear_was_reasonable", "power_dangerous"],
+    "grey_worm": ["daenerys_atrocities", "executed_surrendered_prisoners", "bias_grief_loyalty", "institutions_collapsed"],
+}
+for _key, _draft in CURATED_ADVOCATES.items():
+    if _key == "tyrion" and len(_draft.get("admissions", [])) == 5:
+        _draft["admissions"].append(_admission(
+            "Uncertainty: no one can know for certain what would have happened otherwise.",
+            [], basis="role_profile_instruction"
+        ))
+    for _id, _entry in zip(_ADMISSION_IDS[_key], _draft.get("admissions", [])):
+        _entry["id"] = _id
+
 
 # ---------------------------------------------------------------------------
 # Three judges — separate verdicts, assigned questions applied explicitly,

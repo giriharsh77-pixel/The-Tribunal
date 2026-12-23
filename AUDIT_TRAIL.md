@@ -1,5 +1,36 @@
 # Tribunal audit trail
 
+## Turn 06B model provenance
+
+Turn 06B used OpenCode with `openai/gpt-5.6-luna-fast`, a model switch due to previous
+coding-model quota limitations. No live calls, secrets, historical-run edits, commit, push or
+deployment were used.
+
+Final Turn 06B evidence: offline pytest **164 passed in 58.79s**; mock CLI batch with two
+shuffled repetitions passed and retained separate Judge A/B/C verdicts. Streamlit AppTest and
+isolation checks passed within the suite. Remaining limitations are semantic/human review,
+live-provider behavior and formal accessibility review.
+
+## Turn 06C final audit
+
+OpenCode used `openai/gpt-5.6-luna-fast`, switched because of previous coding-model quota
+limitations. The shared admission-ID contract is implemented and covered for all four advocates;
+the official hyperlink relationships are represented; variant-aware prompt behavior, synthetic
+experiment labeling and strict malformed-output handling were verified offline. The final suite
+reported **167 passed in 72.86s**. No live calls, secrets, commits, pushes, deployments or
+historical-run edits occurred. See [Turn 06C verification](docs/verification/turn-06c.md).
+
+## Final academic submission preparation
+
+Feature development is frozen. Documentation-only submission preparation updated `README.md`,
+added `SUBMISSION.md`, and expanded `.gitignore` for common virtual-environment directories.
+No application logic, historical run, secret, provider configuration or deployment was changed.
+The professor-facing documents accurately state the offline evidence and unresolved external
+requirements: no live execution, no human semantic verification, no approved recorded fixture,
+no formal accessibility audit and no final release hash comparison. The deployed application and
+GitHub URLs were recorded as user-provided submission links, not independently tested in this
+offline session.
+
 [Specification](SPECIFICATION.md) · [Project context](CONTEXT.md) · [Audit trail](AUDIT_TRAIL.md)
 
 

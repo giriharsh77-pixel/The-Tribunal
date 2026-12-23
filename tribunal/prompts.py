@@ -9,8 +9,9 @@ import json
 from typing import Dict, List
 
 from .facts import render_charge_sheet
+from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-06-v1"
+PROMPT_VERSION = "turn-06b-v2"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -25,7 +26,7 @@ ADVOCATE_SCHEMA = """{
   "closing": "120 words or fewer. Argue your side. Leave the verdict to the judges.",
   "tone": "your assigned tone, briefly stated",
   "admissions": [
-    {"admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
+    {"id": "profile admission id", "admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
   ],
   "open_questions": [
     {"name": "Urgency", "response": "your position on this open question", "facts": ["F2"]}
@@ -75,6 +76,7 @@ JUDGE_TAIL = """- Decide ONE thing: was Jon justified in killing Daenerys at tha
 
 
 def advocate_system(key: str, p: Dict) -> str:
+    admission_ids = ", ".join(MANDATORY_ADMISSION_IDS[key])
     return f"""You are {p['name']} ({p['side']}, speaking for {p['speaks_for']}) in a fictional moral-political tribunal about the Game of Thrones TV series. Archetype: {p['tagline']}.
 
 TASK: {p['task']}
@@ -91,7 +93,8 @@ YOU MUST NOT: {p['must_not']}
 {PROSECUTION_GUIDANCE if p['side'] == 'Prosecution' else ''}
 - You argue ONE side only. You do not decide the verdict; the judges do.
 - argument must contain exactly 3 points, each citing at least one fact id from F1..F8.
-- Fill 'admissions' with every mandatory admission and its accurate basis, 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
+ - Fill 'admissions' with every mandatory admission and its accurate basis. Use exactly these profile admission IDs: {admission_ids}. Each ID must appear exactly once; IDs establish structural coverage only and do not establish semantic truth.
+ - Fill 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
 - Label every prediction, assumption and counterfactual alternative explicitly where it appears.
 
 OUTPUT SCHEMA:
@@ -110,6 +113,13 @@ def judge_system(key: str, p: Dict, variant: str = "full") -> str:
     """
     if variant not in JUDGE_VARIANTS:
         raise ValueError(f"Unknown judge prompt variant {variant!r}; expected one of {JUDGE_VARIANTS}.")
+    output_schema = JUDGE_SCHEMA if variant == "full" else JUDGE_SCHEMA.replace(
+        '  "questions": [\n    {"question": "exactly the assigned question text", "answer": "your answer", "facts": ["F2"]}\n  ],\n',
+        ""
+    ).replace(
+        '  "limits_application": "how you respected your profile limits, including what this fictional case does not establish"\n',
+        '  "limits_application": "how you respected general limits and uncertainty"\n'
+    )
     if variant == "bare":
         return f"""You are a judge in a fictional moral-political tribunal about the Game of Thrones TV series. You follow no particular philosophical school; use your own best judgment.
 
@@ -117,7 +127,7 @@ def judge_system(key: str, p: Dict, variant: str = "full") -> str:
 {JUDGE_TAIL}
 
 OUTPUT SCHEMA:
-{JUDGE_SCHEMA}"""
+{output_schema}"""
 
     if variant == "name_only":
         return f"""You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.
@@ -127,7 +137,7 @@ You apply a perspective associated with {p['based_on']}. You do NOT pretend to b
 {JUDGE_TAIL}
 
 OUTPUT SCHEMA:
-{JUDGE_SCHEMA}"""
+{output_schema}"""
 
     books = "\n".join(f"- {b}: {t}" for b, t in p["books"])
     qs = "\n".join(f"{i}. {q}" for i, q in enumerate(p["questions"], 1))
@@ -160,7 +170,7 @@ LIMITS: {p['limits']}{arendt_directive}
 - In 'limits_application', state how you respected your profile limits and what this fictional case does not establish.{questions_directive}
 
 OUTPUT SCHEMA:
-{JUDGE_SCHEMA}"""
+{output_schema}"""
 
 
 def render_advocate_output(key: str, p: Dict, out: Dict) -> str:

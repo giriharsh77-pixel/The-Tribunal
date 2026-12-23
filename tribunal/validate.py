@@ -11,7 +11,7 @@ import re
 from typing import Any, Dict, Iterator, List, Tuple
 
 from .facts import FACTS, OPEN_QUESTIONS
-from .profiles import JUDGES
+from .profiles import ADVOCATES, JUDGES
 
 VERDICTS = ("JUSTIFIED", "NOT JUSTIFIED")
 CLOSING_MAX_WORDS = 120
@@ -122,7 +122,15 @@ def _sentence_terminator_count(text: str) -> int:
     return count
 
 
-def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+MANDATORY_ADMISSION_IDS = {
+    "jon": ("unarmed", "deceived_trust", "no_public_process", "tyrion_influence", "possible_turmoil"),
+    "tyrion": ("raised_daenerys", "betrayed_varys", "misjudged", "needs_atonement", "prediction_not_proof", "uncertainty"),
+    "daenerys": ("attack_after_surrender", "civilians_killed", "speech_more_wars", "fear_was_reasonable", "power_dangerous"),
+    "grey_worm": ("daenerys_atrocities", "executed_surrendered_prisoners", "bias_grief_loyalty", "institutions_collapsed"),
+}
+
+
+def validate_advocate(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tuple[List[str], List[str]]:
     if not isinstance(o, dict):
         return ["output must be a JSON object."], []
     errors: List[str] = []
@@ -160,7 +168,24 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
         if n > CLOSING_MAX_WORDS:
             errors.append(f"closing is {n} words; the limit is {CLOSING_MAX_WORDS}.")
 
-    # Optional Turn 04B structured fields: legacy outputs without them still validate.
+    # Optional for legacy/ablation records; required for normal full-profile trials.
+    if strict:
+        for field in ("tone", "admissions", "open_questions"):
+            if field not in o:
+                errors.append(f"missing required full-profile field '{field}'.")
+        if key not in MANDATORY_ADMISSION_IDS:
+            errors.append(f"unknown advocate profile {key!r}.")
+        elif isinstance(o.get("admissions"), list):
+            ids = [a.get("id") for a in o["admissions"] if isinstance(a, dict)]
+            if len(ids) != len(set(ids)):
+                errors.append("admissions contain duplicate profile admission ids.")
+            expected = MANDATORY_ADMISSION_IDS[key]
+            for admission_id in ids:
+                if admission_id not in expected:
+                    errors.append(f"unknown profile admission id {admission_id!r}.")
+            for required_id in expected:
+                if required_id not in ids:
+                    errors.append(f"admissions do not cover required profile admission id {required_id!r}.")
     if "tone" in o and not _is_str(o["tone"]):
         errors.append("tone must be a non-empty string when present.")
     if "admissions" in o:
@@ -169,7 +194,12 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
             errors.append("admissions must be a non-empty list when present.")
         else:
             for i, admission in enumerate(admissions, 1):
-                if not isinstance(admission, dict) or not _is_str(admission.get("admission")):
+                if not isinstance(admission, dict):
+                    errors.append(f"admission {i} must be an object.")
+                    continue
+                if strict and not _is_str(admission.get("id")):
+                    errors.append(f"admission {i} needs a non-empty profile admission 'id'.")
+                if not _is_str(admission.get("admission")):
                     errors.append(f"admission {i} needs a non-empty 'admission' string.")
                     continue
                 basis = admission.get("basis", "agreed_fact")
@@ -213,7 +243,7 @@ def validate_advocate(o: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     return errors, warnings
 
 
-def validate_judge(o: Dict[str, Any], key: str = "") -> Tuple[List[str], List[str]]:
+def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tuple[List[str], List[str]]:
     if not isinstance(o, dict):
         return ["output must be a JSON object."], []
     errors: List[str] = []
@@ -245,7 +275,12 @@ def validate_judge(o: Dict[str, Any], key: str = "") -> Tuple[List[str], List[st
     if not _is_str(o["doubt"]):
         errors.append("doubt must be a non-empty string.")
 
-    # Optional Turn 04B judge fields: explicit application of assigned questions/limits.
+    if strict:
+        if "questions" not in o:
+            errors.append("missing required full-profile field 'questions'.")
+        if "limits_application" not in o:
+            errors.append("missing required full-profile field 'limits_application'.")
+    # Optional for legacy/ablation records: explicit application of assigned questions/limits.
     if "limits_application" in o and not _is_str(o["limits_application"]):
         errors.append("limits_application must be a non-empty string when present.")
     if "questions" in o:

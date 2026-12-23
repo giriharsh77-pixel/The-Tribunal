@@ -1,5 +1,32 @@
 """Advocate and judge profiles, copied from the course asset pack (Assets 02-08)."""
 
+BIBLIOGRAPHY = {
+    "course": "ASE textbook, full manuscript, section “The running project” (course asset pack).",
+    "series": "David Benioff and D. B. Weiss, “The Iron Throne,” Game of Thrones, Season 8 Episode 6 (2019), with Episode 5, “The Bells.”",
+    "books": [
+        ("Immanuel Kant", "Groundwork of the Metaphysics of Morals", "1785"),
+        ("Immanuel Kant", "The Metaphysics of Morals", "1797"),
+        ("Immanuel Kant", "Perpetual Peace", "1795"),
+        ("John Stuart Mill", "Utilitarianism", "1861/1863"),
+        ("John Stuart Mill", "On Liberty", "1859"),
+        ("John Stuart Mill", "Considerations on Representative Government", "1861"),
+        ("Hannah Arendt", "The Human Condition", "1958"),
+        ("Hannah Arendt", "On Violence", "1970"),
+        ("Hannah Arendt", "Eichmann in Jerusalem", "1963"),
+    ],
+    "reading_links": [
+        "Kant, Perpetual Peace — https://www.gutenberg.org/ebooks/50922",
+        "Kant, collected works — https://www.gutenberg.org/ebooks/5669",
+        "Mill, Utilitarianism — https://www.gutenberg.org/ebooks/11224",
+        "Mill, On Liberty — https://www.gutenberg.org/ebooks/34901",
+        "Mill, Considerations on Representative Government — https://www.gutenberg.org/ebooks/59023",
+        "Arendt overview and bibliography — https://plato.stanford.edu/entries/arendt/",
+        "Arendt, On Violence excerpt — https://www.nybooks.com/articles/2013/07/11/hannah-arendt-reflections-violence/",
+    ],
+    "disclaimer": "The short summaries are our own readings for this fictional trial exercise; check them against the books for close academic reading or exact quotations.",
+    "spelling_note": "Names are spelled as in the TV series: Tyrion Lannister and Daenerys Targaryen.",
+}
+
 ADVOCATES = {
     "jon": {
         "name": "Jon Snow",

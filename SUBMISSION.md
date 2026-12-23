@@ -1,0 +1,73 @@
+# The Tribunal — Academic Submission
+
+## Project details
+
+- **Title:** The Tribunal — A Multi-Agent AI Judicial Reasoning System
+- **Author:** Harsh Giri
+- **Roll number:** P20260009
+- **Program:** MS in Artificial Intelligence, Plaksha University
+- **GitHub:** <https://github.com/giriharsh77-pixel/The-Tribunal>
+- **Application:** <https://the-tribunal-harsh.streamlit.app>
+
+## What to demonstrate
+
+1. Open the application at the URL above.
+2. Start on **Case Dossier** and inspect the charge sheet, F1–F8, evidence rules,
+   six open questions, profiles and bibliography.
+3. Click **Run offline synthetic demonstration**. This requires no credentials and makes
+   no provider calls.
+4. Inspect **Arguments** for four independent advocates, admissions and open questions.
+5. Inspect **Judicial Chamber** for three separate philosophical rulings.
+6. Open **Research Lab** to view experiment/evaluation artifacts and their synthetic labels.
+7. Open **Audit Inspector** to inspect provenance, context isolation and downloadable artifacts.
+8. Explain that **Recorded Replay** is honestly unavailable because no approved genuine live
+   fixture exists.
+
+## Local reproduction
+
+```sh
+git clone https://github.com/giriharsh77-pixel/The-Tribunal.git
+cd The-Tribunal
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+
+PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
+python -m streamlit run streamlit_app.py
+```
+
+Verified final offline result: **167 passed in 72.86s**. Critical Ruff checks also passed.
+
+## Verification documents
+
+- [Turn 06C verification](docs/verification/turn-06c.md)
+- [Turn 06C development record](docs/development/turn-06c.md)
+- [Case-pack compliance matrix](docs/case-pack-compliance.md)
+- [Requirements traceability](docs/requirements-traceability.md)
+- [Runtime audit reference](docs/runtime-audit.md)
+- [Deployment guide](docs/deployment.md)
+- [Provider configuration](docs/provider-configuration.md)
+- [Evaluation methodology](docs/evaluation-methodology.md)
+- [Audit trail](AUDIT_TRAIL.md)
+
+## Academic interpretation
+
+The project demonstrates an auditable reasoning workflow, not empirical evidence that one
+philosophical framework or model is correct. Synthetic mock results are plumbing demonstrations,
+not live model-quality measurements. Deterministic checks establish structure and traceability,
+while semantic truth and persona fidelity require independent human review.
+
+## Known limitations
+
+- No live provider call or paid request was made.
+- No human semantic verification or inter-rater calibration was completed.
+- No approved recorded live trial exists.
+- No formal WCAG/axe/screen-reader audit was completed.
+- Process-local safeguards do not replace provider-side budgets or external authentication.
+
+## Release preparation
+
+No commit, push or deployment was performed during documentation preparation. Before submission,
+review `git diff --check`, inspect the staged file list, confirm no credentials or generated
+`runs/` artifacts are staged, and run the offline suite again.

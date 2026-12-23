@@ -16,7 +16,7 @@ from ..facts import (
     TYPE_OF_JUDGMENT,
     WHAT_HAPPENED,
 )
-from ..profiles import ADVOCATES, JUDGES
+from ..profiles import ADVOCATES, BIBLIOGRAPHY, JUDGES
 from . import components
 from .components import esc
 from .state import PROVIDER_LIVE, execute_trial, request_navigation
@@ -178,3 +178,13 @@ def render_dossier() -> None:
                 if isinstance(book, (list, tuple)) and len(book) >= 2:
                     st.markdown(f"- *{esc(book[0])}* — {esc(book[1])}")
             st.caption(f"Limits: {profile.get('limits', '')}")
+    st.subheader("Complete page-16 bibliography")
+    st.markdown(f"- {BIBLIOGRAPHY['course']}")
+    st.markdown(f"- {BIBLIOGRAPHY['series']}")
+    for author, title, year in BIBLIOGRAPHY["books"]:
+        st.markdown(f"- {author}, *{title}* ({year})")
+    st.markdown("**Free online reading**")
+    for link in BIBLIOGRAPHY["reading_links"]:
+        st.markdown(f"- {link}")
+    st.caption(BIBLIOGRAPHY["disclaimer"])
+    st.caption(BIBLIOGRAPHY["spelling_note"])

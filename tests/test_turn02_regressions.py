@@ -14,6 +14,8 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from tribunal.facts import OPEN_QUESTIONS
+from tribunal.profiles import JUDGES
 
 from tribunal import facts, prompts
 from tribunal.experiments import ablation, order_effect, stability
@@ -40,6 +42,18 @@ def advocate_json(position="The killing was a tragic last resort."):
         },
         "doubt": "My guess, based on F5, is that she would have continued.",
         "closing": "I ask the judges to weigh the facts at the moment Jon acted.",
+        "tone": "Plain, calm and concrete.",
+        "admissions": [
+            {"id": "unarmed", "admission": "Daenerys was unarmed.", "facts": [], "basis": "role_profile_instruction"},
+            {"id": "deceived_trust", "admission": "Jon deceived someone trusted.", "facts": [], "basis": "role_profile_instruction"},
+            {"id": "no_public_process", "admission": "There was no public process.", "facts": [], "basis": "role_profile_instruction"},
+            {"id": "tyrion_influence", "admission": "Tyrion influenced him.", "facts": [], "basis": "role_profile_instruction"},
+            {"id": "possible_turmoil", "admission": "The kingdom may face turmoil.", "facts": [], "basis": "role_profile_instruction"},
+        ],
+        "open_questions": [
+            {"name": name, "response": "My explicitly limited assessment.", "facts": ["F2"]}
+            for name in OPEN_QUESTIONS
+        ],
     }
 
 
@@ -55,8 +69,16 @@ def judge_json(verdict="JUSTIFIED"):
             "objection": "Daenerys was unarmed.",
             "answer": "The killing was still aimed at preventing further mass killing.",
         },
-        "doubt": "A different reading of F5 would flip this ruling.",
+        "doubt": "The assumption that no public process could act in time would flip this ruling.",
     }
+
+def full_judge_json(system, verdict="JUSTIFIED"):
+    draft = judge_json(verdict)
+    key = "kant" if "Judge A" in system else ("mill" if "Judge B" in system else "arendt")
+    draft["questions"] = [{"question": q, "answer": "Applied with uncertainty.", "facts": ["F2"]}
+                          for q in JUDGES[key]["questions"]]
+    draft["limits_application"] = "This fictional application has explicit limits."
+    return draft
 
 
 class InvalidJudgeClient:
@@ -92,7 +114,7 @@ class MixedValidityClient:
         if key == "arendt" and call_no == 2:
             return "not json"
         verdict = "JUSTIFIED" if key in ("kant", "mill") else "NOT JUSTIFIED"
-        return json.dumps(judge_json(verdict))
+        return json.dumps(full_judge_json(system, verdict))
 
 
 class TieClient:
@@ -116,7 +138,7 @@ class TieClient:
         with self.lock:
             self.counts[key] = self.counts.get(key, 0) + 1
             call_no = self.counts[key]
-        return json.dumps(judge_json("JUSTIFIED" if call_no % 2 else "NOT JUSTIFIED"))
+        return json.dumps(full_judge_json(system, "JUSTIFIED" if call_no % 2 else "NOT JUSTIFIED"))
 
 
 class RecordingClient:
@@ -133,8 +155,23 @@ class RecordingClient:
         if "Review a single draft" in system:
             return json.dumps({"evidence": [], "role": [], "required_output": []})
         if '"verdict":' in system:
-            return json.dumps(judge_json())
-        return json.dumps(advocate_json())
+            draft = judge_json()
+            key = "kant" if "Judge A" in system else ("mill" if "Judge B" in system else "arendt")
+            draft["questions"] = [{"question": q, "answer": "Applied with uncertainty.", "facts": ["F2"]}
+                                  for q in JUDGES[key]["questions"]]
+            draft["limits_application"] = "This fictional application has explicit limits."
+            return json.dumps(draft)
+        draft = advocate_json()
+        if "Tyrion Lannister" in system:
+            ids = ["raised_daenerys", "betrayed_varys", "misjudged", "needs_atonement", "prediction_not_proof", "uncertainty"]
+        elif "Daenerys Targaryen" in system:
+            ids = ["attack_after_surrender", "civilians_killed", "speech_more_wars", "fear_was_reasonable", "power_dangerous"]
+        elif "Grey Worm" in system:
+            ids = ["daenerys_atrocities", "executed_surrendered_prisoners", "bias_grief_loyalty", "institutions_collapsed"]
+        else:
+            ids = ["unarmed", "deceived_trust", "no_public_process", "tyrion_influence", "possible_turmoil"]
+        draft["admissions"] = [{"id": aid, "admission": "An honest profile concession.", "facts": [], "basis": "role_profile_instruction"} for aid in ids]
+        return json.dumps(draft)
 
 
 class FailingJonClient(MockClient):

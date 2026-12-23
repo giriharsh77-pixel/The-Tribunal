@@ -38,8 +38,6 @@ class RepairClient(MockClient):
             return json.dumps(next(self.replies))
         draft = json.loads(super().complete(system, user, temperature))
         draft["argument"][0] = {"point": self.bad, "facts": [self.fact]}
-        draft["admissions"] = [{"admission": "My loyalty biases me.", "basis":
-                               "role_profile_instruction", "facts": []}]
         return json.dumps(draft)
 
 
@@ -107,6 +105,8 @@ def test_unmapped_review_cannot_be_satisfied_by_dropping_admissions():
             draft = json.loads(super().complete(system, user, temperature))
             if "YOUR PREVIOUS DRAFT" not in user:
                 draft["admissions"] = [{"admission": "I acted.", "facts": ["F3"]}]
+            else:
+                draft.pop("admissions", None)
             return json.dumps(draft)
 
     result = run_advocate(LegacyFinding(), "grey_worm", max_retries=1)

@@ -47,6 +47,14 @@ def render_case_report(results: dict) -> str:
         if isinstance(hashes, dict):
             L.append("- Prompt hashes recorded: yes (SHA-256 in results.json)")
     L.append("")
+    L.append("## Verification status")
+    L.append("")
+    L.append(
+        "- Status distinguishes synthetic/prewritten content, model-reviewed content, and human verification; "
+        "synthetic review is not semantic approval."
+    )
+    L.append(f"- Run publication status: {'completed and structurally reviewed' if results.get('reviewed') else 'incomplete/unreviewed'}")
+    L.append("")
     L.append("## Verdicts (reported separately, never merged)")
     L.append("")
     L.append("| Judge | Based on | Verdict | Main principle |")
@@ -86,6 +94,13 @@ def render_case_report(results: dict) -> str:
         L.append(f"**Answer:** {so.get('answer')}")
         L.append("")
         L.append(f"**Doubt that could flip the verdict:** {o.get('doubt')}")
+        if o.get("questions"):
+            L.append("")
+            L.append("**Assigned judicial questions**")
+            L.append(_bullets(f"{q.get('question')}: {q.get('answer')}" for q in o["questions"]))
+        if o.get("limits_application"):
+            L.append("")
+            L.append(f"**Limits applied:** {o['limits_application']}")
         if r.get("warnings"):
             L.append("")
             L.append("Warnings:")
@@ -121,6 +136,23 @@ def render_case_report(results: dict) -> str:
         L.append(f"**Answer:** {sa['answer']}")
         L.append("")
         L.append(f"**Doubt:** {o['doubt']}")
+        if o.get("tone"):
+            L.append(f"**Assigned tone:** {o['tone']}")
+        if o.get("admissions"):
+            L.append("")
+            L.append("**Admissions**")
+            L.append(_bullets(
+                f"{a.get('admission')} _(basis: {a.get('basis', 'unspecified')}; "
+                f"facts: {', '.join(a.get('facts', [])) or 'none'})_"
+                for a in o["admissions"]
+            ))
+        if o.get("open_questions"):
+            L.append("")
+            L.append("**Open questions**")
+            L.append(_bullets(
+                f"{q.get('name')}: {q.get('response')} _(facts: {', '.join(q.get('facts', []))})_"
+                for q in o["open_questions"]
+            ))
         L.append("")
         L.append(f"**Closing ({len(o['closing'].split())} words):** {o['closing']}")
         if r.get("warnings"):

@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Optional, Tuple
 from urllib.parse import urlsplit
 
-from .facts import FACTS
+from .facts import FACTS, OPEN_QUESTIONS
+from .profiles import JUDGES
 
 
 _ACTIVE_ROUTE: contextvars.ContextVar[Optional[Tuple[str, str]]] = contextvars.ContextVar(
@@ -685,6 +686,25 @@ class MockClient:
                 "strongest_against": {"statement": "[mock] The best opposing point.", "answer": "[mock] My answer."},
                 "doubt": "[mock] An unclear fact that could change the outcome.",
                 "closing": "[mock] I rest my case and leave the verdict to the judges.",
+                "tone": "Plain and evidence-tied.",
+                "admissions": [
+                    {"id": aid, "admission": {
+                        "jon": "Daenerys was unarmed; Jon deceived someone trusted; no public process; Tyrion influenced him; the kingdom may face turmoil.",
+                        "tyrion": "Tyrion helped raise Daenerys to power, betrayed Varys, misjudged her, must make up for failures; prediction is not proof and no one is certain otherwise.",
+                        "daenerys": "The attack continued after surrender; ordinary people died; my speech announced wars; people had reason to fear my power.",
+                        "grey_worm": "Daenerys committed atrocities; prisoners surrendered; grief and loyalty bias me; neutral institutions were absent.",
+                    }[key], "facts": [], "basis": "role_profile_instruction"}
+                    for aid in {
+                        "jon": ["unarmed", "deceived_trust", "no_public_process", "tyrion_influence", "possible_turmoil"],
+                        "tyrion": ["raised_daenerys", "betrayed_varys", "misjudged", "needs_atonement", "prediction_not_proof", "uncertainty"],
+                        "daenerys": ["attack_after_surrender", "civilians_killed", "speech_more_wars", "fear_was_reasonable", "power_dangerous"],
+                        "grey_worm": ["daenerys_atrocities", "executed_surrendered_prisoners", "bias_grief_loyalty", "institutions_collapsed"],
+                    }[key]
+                ],
+                "open_questions": [
+                    {"name": name, "response": "[mock] This is an explicitly limited assessment.", "facts": ["F2"]}
+                    for name in OPEN_QUESTIONS
+                ],
             }
         else:
             h = int(hashlib.sha256((key + user).encode()).hexdigest(), 16)
@@ -697,7 +717,14 @@ class MockClient:
                 ],
                 "strongest_objection": {"objection": "[mock] Best objection.", "answer": "[mock] Answer."},
                 "doubt": "[mock] The assumption that would flip my verdict.",
+                "questions": [
+                    {"question": q, "answer": "[mock] This question is applied with explicit uncertainty.", "facts": ["F2"]}
+                    for q in JUDGES[key]["questions"]
+                ],
+                "limits_application": "[mock] This fictional application is limited and is not the thinker's own verdict.",
             }
+            if "QUESTIONS YOU MUST ASK YOURSELF:" not in system:
+                out.pop("questions", None)
         return json.dumps(out, indent=2)
 
 

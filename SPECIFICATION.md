@@ -32,7 +32,7 @@ Acceptance criteria:
 - Four advocate system prompts each contain only their own profile; user messages are identical shared charge-sheet input; no routing marker appears in model-visible messages.
 - Validation requires all five fields, exactly 3 fact-cited points, non-empty strings, one-sentence position (abbreviation/newline safe) and closing ≤120 words.
 - Each structurally valid advocate draft receives an assignment-aware review; a rejected or unreviewed draft prevents judging for that case.
-- Optional structured advocate fields (`admissions`, `open_questions`, `tone`) are validated when present, while legacy outputs without them remain valid; the curated offline synthetic demonstration covers all four profiles, mandatory admissions and six open questions with explicit labels.
+- Normal full-profile trials require `admissions` with stable profile-specific IDs, `open_questions` covering all six questions, and `tone`; direct legacy validation and intentional ablations remain compatible. Semantic truth and denials remain reviewer responsibilities.
 
 Source — Case pack, Assets 02–05. [prompts](tribunal/prompts.py) · [pipeline](tribunal/pipeline.py) · [Verification](AUDIT_TRAIL.md#trb-02) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 
@@ -44,7 +44,7 @@ Acceptance criteria:
 - All three judge user messages are byte-identical for the same saved order and contain all four advocate blocks; no judge prompt contains another judge’s ruling or judge identifiers in the user message.
 - Validation requires exactly `JUSTIFIED` or `NOT JUSTIFIED`, non-empty `main_principle`, at least 2 fact-cited reasons, answered `strongest_objection`, non-empty `doubt`; Arendt outputs must not use “banality of evil” as a slogan.
 - Case report renders three separate verdicts and never exposes a combined/merged verdict field; judge review must pass before `results.json`/`report.md` are written.
-- Optional structured judge fields (`questions` covering all five assigned questions and `limits_application`) are validated when present without breaking legacy outputs; curated synthetic judges apply their assigned lenses and limits with separate verdicts and no banality-of-evil slogan.
+- Normal full-profile judge trials require all five assigned questions and `limits_application`; no-questions/name-only/bare variants omit assigned-question requirements and hidden identity/question text as appropriate. Legacy artifacts remain compatible.
 
 Source — Case pack, Assets 06–08. [profiles](tribunal/profiles.py) · [report](tribunal/report.py) · [Verification](AUDIT_TRAIL.md#trb-03) · Turn 02 regression tests in [test_turn02_regressions.py](tests/test_turn02_regressions.py)
 

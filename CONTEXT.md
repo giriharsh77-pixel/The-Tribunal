@@ -1,5 +1,34 @@
 # Tribunal project context
 
+## Turn 06B coding model provenance · 23 December 2026
+
+This build was performed in OpenCode using `openai/gpt-5.6-luna-fast`, switched because of
+previous coding-model quota limitations. Historical model attribution is preserved.
+
+Final Turn 06B verification: 164 tests passed in 58.79s; mock batch smoke with two shuffled
+repetitions passed. No live calls, secrets, historical-run edits, commit, push or deployment
+occurred.
+
+## Turn 06C status
+
+Turn 06C adds the shared strict admission-ID contract and three dedicated regressions. Final
+offline verification is recorded in [docs/verification/turn-06c.md](docs/verification/turn-06c.md):
+167 tests passed, Ruff critical checks passed, and mock experiments/evaluations completed with
+synthetic/non-empirical labels. No live provider access or historical-run modification occurred.
+
+## Final academic submission status
+
+Feature development is frozen. `README.md` and `SUBMISSION.md` now provide professor-facing
+project, architecture, reproduction, verification and limitation information. The final
+offline evidence remains 167 passing tests; this does not claim live execution, human semantic
+verification, complete empirical validation or an approved recorded fixture. The application
+and repository URLs supplied for submission are links only and were not accessed or modified
+during this documentation pass.
+
+Unresolved requirements are external: authorized live-provider verification, independent human
+semantic/persona labels and calibration, formal accessibility audit, approved recorded replay,
+and final release hash comparison. No application logic was changed.
+
 ## Turn 05B coding model handoff · 23 December 2026
 
 Resume [Turn 05B](docs/development/turn-05b.md) in OpenCode. Requested coding model: GPT-6.2 Astra, pending availability. Keep Gemini as the Tribunal runtime with OpenRouter available. Use offline tests only for this build.

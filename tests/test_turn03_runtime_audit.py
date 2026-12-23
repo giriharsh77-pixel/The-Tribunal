@@ -15,6 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from tribunal.facts import OPEN_QUESTIONS
+from tribunal.profiles import JUDGES
 
 from tribunal import facts, prompts
 from tribunal.llm import LLMConfig, LLMError, MockClient, OpenAICompatClient
@@ -43,6 +45,15 @@ def advocate_json(position="The killing was a tragic last resort.", extra_point=
         },
         "doubt": "My guess, based on F5, is that she would have continued.",
         "closing": "I ask the judges to weigh the facts at the moment Jon acted.",
+        "tone": "Plain, calm and concrete.",
+        "admissions": [
+            {"id": aid, "admission": "An honest profile concession.", "facts": [], "basis": "role_profile_instruction"}
+            for aid in ("unarmed", "deceived_trust", "no_public_process", "tyrion_influence", "possible_turmoil")
+        ],
+        "open_questions": [
+            {"name": name, "response": "A limited assessment.", "facts": ["F2"]}
+            for name in OPEN_QUESTIONS
+        ],
     }
 
 
@@ -75,8 +86,23 @@ class RecordingClient:
         if "Review a single draft" in system:
             return json.dumps({"evidence": [], "role": [], "required_output": []})
         if '"verdict":' in system:
-            return json.dumps(judge_json())
-        return json.dumps(advocate_json())
+            draft = judge_json()
+            key = "kant" if "Judge A" in system else ("mill" if "Judge B" in system else "arendt")
+            draft["questions"] = [{"question": q, "answer": "Applied with uncertainty.", "facts": ["F2"]}
+                                  for q in JUDGES[key]["questions"]]
+            draft["limits_application"] = "This fictional application has explicit limits."
+            return json.dumps(draft)
+        draft = advocate_json()
+        if "Tyrion Lannister" in system:
+            ids = ["raised_daenerys", "betrayed_varys", "misjudged", "needs_atonement", "prediction_not_proof", "uncertainty"]
+        elif "Daenerys Targaryen" in system:
+            ids = ["attack_after_surrender", "civilians_killed", "speech_more_wars", "fear_was_reasonable", "power_dangerous"]
+        elif "Grey Worm" in system:
+            ids = ["daenerys_atrocities", "executed_surrendered_prisoners", "bias_grief_loyalty", "institutions_collapsed"]
+        else:
+            ids = ["unarmed", "deceived_trust", "no_public_process", "tyrion_influence", "possible_turmoil"]
+        draft["admissions"] = [{"id": aid, "admission": "An honest profile concession.", "facts": [], "basis": "role_profile_instruction"} for aid in ids]
+        return json.dumps(draft)
 
 
 class RetryJonClient(MockClient):
