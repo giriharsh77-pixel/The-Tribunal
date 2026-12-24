@@ -391,6 +391,30 @@ class TrialAudit:
             return "unknown"
         return resolved[0] if len(set(resolved)) == 1 else "+".join(dict.fromkeys(resolved))
 
+    def _identity_report(self) -> Optional[dict]:
+        """Routed identity report when the client records one; empty otherwise."""
+        for client in (self.adv_client, self.judge_client):
+            report_fn = getattr(client, "identity_report", None) if client is not None else None
+            if callable(report_fn):
+                try:
+                    report = report_fn()
+                except Exception:  # pragma: no cover - audit must not mask a run
+                    return {}
+                return report if isinstance(report, dict) else {}
+        return {}
+
+    def _shared_quota_report(self) -> Optional[dict]:
+        """Shared public free-trial quota snapshot when the lane exposes one."""
+        for client in (self.adv_client, self.judge_client):
+            quota_fn = getattr(client, "quota_report", None) if client is not None else None
+            if callable(quota_fn):
+                try:
+                    report = quota_fn()
+                except Exception:  # pragma: no cover - audit must not mask a run
+                    return {}
+                return report if isinstance(report, dict) else {}
+        return {}
+
     def finalize(self, status: str, *, results: Optional[dict] = None,
                  total_duration_ms: Optional[float] = None,
                  error_category: Optional[str] = None,
@@ -423,6 +447,25 @@ class TrialAudit:
         )
         metrics["execution_limits"] = self.limits.snapshot()
         metrics["model_calls_reserved"] = self.call_budget.used
+        identity_report = self._identity_report()
+        if identity_report:
+            metrics["model_identity"] = {
+                "aggregate_status": identity_report.get("aggregate_status"),
+                "identity_source": identity_report.get("identity_source"),
+                "enforce_model_identity": identity_report.get("enforce_model_identity"),
+                "checked": identity_report.get("checked", 0),
+                "mismatches": identity_report.get("mismatches", 0),
+                "per_participant": identity_report.get("per_participant", {}),
+                "distinct_requested_participant_models": identity_report.get(
+                    "distinct_requested_participant_models"
+                ),
+                "distinct_verified_participant_models": identity_report.get(
+                    "distinct_verified_participant_models"
+                ),
+            }
+        shared_quota = self._shared_quota_report()
+        if shared_quota:
+            metrics["shared_quota"] = shared_quota
         if getattr(self.adv_client, "model_selection", None):
             metrics.update(model=self.adv_client.model, model_selection=self.adv_client.model_selection,
                            responding_models=sorted({rec["responding_model"] for rec in records
@@ -479,6 +522,45 @@ class TrialAudit:
         }
         if error_category:
             manifest_fields["error_category"] = sanitize_visible_text(str(error_category))
+        routing_record = (
+            results.get("model_routing") if isinstance(results, dict)
+            and isinstance(results.get("model_routing"), dict) else None
+        )
+        if routing_record is None and identity_report:
+            routing_record = {
+                "execution_version": identity_report.get("execution_version"),
+                "identity_aggregate_status": identity_report.get("aggregate_status"),
+                "identity_checked": identity_report.get("checked", 0),
+                "identity_source": identity_report.get("identity_source"),
+                "distinct_requested_participant_models": identity_report.get(
+                    "distinct_requested_participant_models"
+                ),
+                "distinct_verified_participant_models": identity_report.get(
+                    "distinct_verified_participant_models"
+                ),
+            }
+        if routing_record is not None:
+            manifest_fields["execution_routing"] = {
+                "execution_version": routing_record.get("execution_version"),
+                "reviewer_model": routing_record.get("reviewer_model"),
+                "distinct_participant_models": routing_record.get(
+                    "distinct_participant_models"
+                ),
+                "identity_aggregate_status": routing_record.get(
+                    "identity_aggregate_status"
+                ),
+                "identity_checked": routing_record.get("identity_checked", 0),
+                "identity_violations": routing_record.get("identity_violations", []),
+                "identity_source": routing_record.get("identity_source"),
+                "distinct_requested_participant_models": routing_record.get(
+                    "distinct_requested_participant_models"
+                ),
+                "distinct_verified_participant_models": routing_record.get(
+                    "distinct_verified_participant_models"
+                ),
+                "prompt_version": routing_record.get("prompt_version"),
+                "shared_quota": routing_record.get("shared_quota") or shared_quota,
+            }
         if isinstance(results, dict) and isinstance(results.get("synthetic_demo"), dict):
             manifest_fields["synthetic_demo"] = results["synthetic_demo"]
         return write_manifest(self.out_dir, manifest_fields)

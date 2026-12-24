@@ -1,4 +1,25 @@
-"""Server-only OpenRouter free lane. No generic provider resolution or HTTP redirects."""
+"""Server-only OpenRouter free lane. No generic provider resolution or HTTP redirects.
+
+Turn 07B serves both execution versions from this one lane:
+
+* Version 1 (``single_llm``) — one explicitly configured fixed ``vendor/model:free``
+  identifier plays all seven participants.
+* Version 2 (``multi_llm``) — seven explicitly configured fixed
+  ``vendor/model:free`` identifiers play the seven participants, one distinct
+  underlying model each.
+
+Both versions share one repository, one pipeline and one free lane. Only the
+participant model assignment differs. Everything else — prompts, evidence rules,
+validation, review, repair, profiles, output formats and procedures — is
+identical and lives outside this module.
+
+Cost protection is one shared trial: every participant client and the reviewer
+client hold the same lease, call budget, deadline, request window, cooldown and
+provider backoff. Nothing here multiplies quota across the seven participants.
+
+All configuration is read from server-side secrets/environment only. Model
+identifiers are never accepted from a browser, request body or query string.
+"""
 from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -9,8 +30,19 @@ import re
 import socket
 import threading
 import time
+from typing import Dict, Optional
 
 from .llm import LLMError, _notify_request, _notify_response, config_lookup, sanitize_visible_text
+from .routing import (
+    EXECUTION_VERSIONS,
+    PARTICIPANTS,
+    RoutedClient,
+    build_assignment,
+    build_routed_client,
+    canonical_model_identity,
+    is_auto_routing_model,
+    normalize_execution_version,
+)
 from .safeguards import ExecutionLimits, MIN_STANDARD_MODEL_CALLS
 
 
@@ -18,6 +50,19 @@ HOST = "openrouter.ai"
 PATH = "/api/v1/chat/completions"
 ROOT = "https://openrouter.ai/api/v1"
 FREE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*:free")
+
+# Server-side configuration keys. Values are fixed vendor/model:free identifiers
+# chosen by an administrator; no placeholder, auto router or paid model is
+# accepted, and no default is invented here.
+SINGLE_MODEL_KEY = "TRIBUNAL_PUBLIC_SINGLE_MODEL"
+REVIEWER_MODEL_KEY = "TRIBUNAL_PUBLIC_REVIEWER_MODEL"
+PUBLIC_MODEL_KEYS: Dict[str, str] = {
+    participant: "TRIBUNAL_PUBLIC_MODEL_" + participant.upper()
+    for participant in PARTICIPANTS
+}
+
+# Documentation placeholders that must never reach a live request.
+_PLACEHOLDER_MARKERS = ("replace-", "replace_with", "example", "your-", "xxxx", "<", "{")
 
 
 def free_model(model):
@@ -30,15 +75,56 @@ class PublicError(LLMError):
         self.readiness = status
 
 
+def _validate_free_id(value, field_name: str) -> str:
+    """One fixed free model identifier, or a sanitized configuration failure."""
+    if not isinstance(value, str) or not value.strip():
+        raise PublicError(
+            "Configuration required",
+            f"{field_name} must be set to one fixed free model identifier of the "
+            "form vendor/model:free.",
+        )
+    text = value.strip()
+    low = text.lower()
+    if any(marker in low for marker in _PLACEHOLDER_MARKERS):
+        raise PublicError(
+            "Configuration required",
+            f"{field_name} is a documentation placeholder; replace it with a real "
+            "fixed vendor/model:free identifier.",
+        )
+    if is_auto_routing_model(text) or "*" in text:
+        raise PublicError(
+            "Configuration required",
+            f"{field_name} selects an automatic routing policy instead of one "
+            "identifiable model; configure one fixed vendor/model:free identifier.",
+        )
+    if not FREE_ID.fullmatch(text) or sanitize_visible_text(text) != text:
+        raise PublicError(
+            "Configuration required",
+            f"{field_name} {text!r} is malformed or not a free model; expected one "
+            "fixed vendor/model:free identifier.",
+        )
+    return text
+
+
 @dataclass(frozen=True)
 class Settings:
+    """Resolved server-side public-lane configuration for one execution version.
+
+    ``model``/``version``/``models``/``reviewer_model`` describe the selected
+    version: the legacy single-model lane keeps ``version`` ``None`` and an empty
+    ``models`` mapping so existing deployments behave exactly as before.
+    """
+
     model: str
     key: str = field(repr=False)
     limits: ExecutionLimits
     cooldown: int
+    version: Optional[str] = None
+    models: Dict[str, str] = field(default_factory=dict)
+    reviewer_model: Optional[str] = None
 
     @classmethod
-    def load(cls, secrets, env=None):
+    def load(cls, secrets, env=None, version=None):
         def get(name, default=""):
             return config_lookup(name, secrets=secrets, env=env) or default
 
@@ -51,18 +137,148 @@ class Settings:
         if get("TRIBUNAL_PUBLIC_FREE_ENABLED").lower() != "true":
             raise PublicError("Configuration required", "Public free execution is disabled by the server.")
         key = get("OPENROUTER_API_KEY")
-        model = get("TRIBUNAL_PUBLIC_FREE_MODEL", "openrouter/free")
         if not key or key.startswith("replace-"):
             raise PublicError("Configuration required", "Configure the server's OpenRouter key.")
-        if not free_model(model) or sanitize_visible_text(model) != model or key in model:
-            raise PublicError("Configuration required", "Select openrouter/free or a fixed vendor/model:free.")
         if get("TRIBUNAL_BASE_URL", ROOT).rstrip("/") != ROOT:
             raise PublicError("Configuration required", "Remove the conflicting endpoint override.")
+
+        # The legacy single-model selector is still validated whenever it is set,
+        # so a stale or paid value never hides behind a version configuration.
+        legacy_model = get("TRIBUNAL_PUBLIC_FREE_MODEL", "openrouter/free")
+        if (not free_model(legacy_model) or sanitize_visible_text(legacy_model) != legacy_model
+                or key in legacy_model):
+            raise PublicError(
+                "Configuration required",
+                "Select openrouter/free or a fixed vendor/model:free.",
+            )
+
+        resolved_version = None
+        if version is not None:
+            try:
+                resolved_version = normalize_execution_version(version)
+            except LLMError as exc:
+                raise PublicError(
+                    "Configuration required", sanitize_visible_text(str(exc))
+                ) from None
+
+        model = legacy_model
+        models: Dict[str, str] = {}
+        reviewer_model: Optional[str] = None
+
+        if resolved_version == "single_llm":
+            single = get(SINGLE_MODEL_KEY)
+            if not single:
+                raise PublicError(
+                    "Configuration required",
+                    f"{SINGLE_MODEL_KEY} must be set to one fixed vendor/model:free "
+                    "identifier; Version 1 plays all seven participants with one model.",
+                )
+            model = _validate_free_id(single, SINGLE_MODEL_KEY)
+            if key in model:
+                raise PublicError("Configuration required", f"{SINGLE_MODEL_KEY} is not a valid model identifier.")
+            models = dict.fromkeys(PARTICIPANTS, model)
+            reviewer_model = _reviewer_from(get, key)
+        elif resolved_version == "multi_llm":
+            model = ""
+            missing = []
+            for participant in PARTICIPANTS:
+                field_name = PUBLIC_MODEL_KEYS[participant]
+                raw = get(field_name)
+                if not raw:
+                    missing.append(participant)
+                    continue
+                value = _validate_free_id(raw, field_name)
+                if key in value:
+                    raise PublicError("Configuration required", f"{field_name} is not a valid model identifier.")
+                models[participant] = value
+            if missing:
+                detail = ", ".join(
+                    f"{participant} ({PUBLIC_MODEL_KEYS[participant]})"
+                    for participant in missing
+                )
+                raise PublicError(
+                    "Configuration required",
+                    "multi_llm is missing a free model for " + detail
+                    + "; Version 2 needs one fixed vendor/model:free identifier for "
+                    "each of the seven participants.",
+                )
+            seen: Dict[str, str] = {}
+            duplicates = []
+            for participant in PARTICIPANTS:
+                identity = canonical_model_identity(models[participant])
+                if identity in seen:
+                    duplicates.append(f"{seen[identity]} and {participant} -> {identity}")
+                else:
+                    seen[identity] = participant
+            if duplicates:
+                raise PublicError(
+                    "Configuration required",
+                    "multi_llm needs seven distinct underlying models; duplicate "
+                    "participant model assignment(s): " + "; ".join(duplicates) + ".",
+                )
+            reviewer_model = _reviewer_from(get, key)
+        elif version is None:
+            reviewer_model = None
+
         limits = ExecutionLimits(max_model_calls=number("MAX_CALLS", 24, MIN_STANDARD_MODEL_CALLS, 60),
                                  max_retries=number("MAX_RETRIES", 2, 0, 5),
                                  request_timeout_seconds=60, max_trial_seconds=300,
                                  max_concurrent_trials=1)
-        return cls(model, key, limits, number("COOLDOWN_SECONDS", 300, 1, 86400))
+        return cls(model, key, limits, number("COOLDOWN_SECONDS", 300, 1, 86400),
+                   version=resolved_version, models=models,
+                   reviewer_model=reviewer_model)
+
+    def assignment(self, version=None):
+        """The shared model-assignment contract for this configuration."""
+        try:
+            resolved = normalize_execution_version(
+                version if version is not None else self.version
+            )
+        except LLMError as exc:
+            raise PublicError(
+                "Configuration required", sanitize_visible_text(str(exc))
+            ) from None
+        if resolved == "single_llm":
+            single = self.models.get(PARTICIPANTS[0]) or self.model
+            if not single:
+                raise PublicError(
+                    "Configuration required",
+                    f"{SINGLE_MODEL_KEY} is required to build the Version 1 assignment.",
+                )
+            return build_assignment("single_llm", model=single)
+        if not self.models:
+            raise PublicError(
+                "Configuration required",
+                "Version 2 requires seven configured participant models.",
+            )
+        return build_assignment("multi_llm", models=dict(self.models))
+
+
+def _reviewer_from(get, key: str) -> str:
+    raw = get(REVIEWER_MODEL_KEY)
+    if not raw:
+        raise PublicError(
+            "Configuration required",
+            f"{REVIEWER_MODEL_KEY} must be set to one fixed vendor/model:free "
+            "identifier; the reviewer model is explicit, fixed and identical in "
+            "both execution versions.",
+        )
+    value = _validate_free_id(raw, REVIEWER_MODEL_KEY)
+    if key in value:
+        raise PublicError("Configuration required", f"{REVIEWER_MODEL_KEY} is not a valid model identifier.")
+    return value
+
+
+class PublicTrial:
+    """The single shared lease: one budget, one deadline for all seven+one clients."""
+
+    __slots__ = ("settings", "used", "started_at", "deadline")
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.used = 0
+        self.started_at = time.monotonic()
+        self.deadline = self.started_at + settings.limits.max_trial_seconds
 
 
 class PublicQuota:
@@ -77,8 +293,12 @@ class PublicQuota:
         while self.requests and self.requests[0] <= now - 60:
             self.requests.popleft()
         if now < self.blocked_until or len(self.requests) >= 15:
-            raise PublicError("Quota exhausted", "Request quota paused. Wait for the request window "
-                              "or provider backoff to expire before starting again.", "public_quota")
+            raise PublicError(
+                "Quota exhausted",
+                "Quota exhausted: the shared request window or provider backoff is "
+                "active. Wait for it to expire before starting again.",
+                "public_quota",
+            )
 
     def check_start(self, cooldown_until):
         if self.active is not None:
@@ -89,15 +309,18 @@ class PublicQuota:
             raise PublicError("Temporarily unavailable", "Session cooldown active. Try again later.")
 
     def reserve(self, client):
+        trial = getattr(client, "trial", None)
+        if not isinstance(trial, PublicTrial):
+            raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
         with self.lock:
             now = time.monotonic()
-            if self.active is not client or now >= client.deadline:
+            if self.active is not trial or now >= trial.deadline:
                 raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
             self.check_window(now)
-            if client.used >= client.settings.limits.max_model_calls:
+            if trial.used >= trial.settings.limits.max_model_calls:
                 raise PublicError("Quota exhausted", "Trial call budget exhausted.", "call_limit_exceeded")
             self.requests.append(now)
-            client.used += 1
+            trial.used += 1
 
     def backoff(self, header):
         try:
@@ -114,32 +337,134 @@ class PublicQuota:
 quota = PublicQuota()
 
 
-def readiness(secrets, *, confirmed, cooldown_until=0, env=None):
+def _quota_report(trial: PublicTrial) -> dict:
+    """Shared-quota snapshot for context, metrics, manifest and report."""
+    now = time.monotonic()
+    with quota.lock:
+        window = sum(1 for stamp in quota.requests if stamp > now - 60)
+        blocked = now < quota.blocked_until
+        active = quota.active is trial
+    return {
+        "scope": "one_shared_public_trial",
+        "execution_version": trial.settings.version,
+        "max_model_calls": trial.settings.limits.max_model_calls,
+        "outbound_requests": trial.used,
+        "requests_last_minute": window,
+        "rate_limit_per_minute": 15,
+        "provider_backoff_active": blocked,
+        "active_lease": active,
+        "deadline_remaining_seconds": round(max(0.0, trial.deadline - now), 1),
+        "note": (
+            "One lease, one budget and one request window are shared by all seven "
+            "participant clients and the reviewer client; quota is never multiplied."
+        ),
+    }
+
+
+def _ready_reason(cfg: Settings) -> str:
+    if cfg.version == "single_llm":
+        scope = f"{cfg.models[PARTICIPANTS[0]]} for all seven participants"
+    elif cfg.version == "multi_llm":
+        scope = "seven distinct fixed free models, one per participant"
+    else:
+        scope = cfg.model
+    return (
+        f"{scope}: free capacity is not guaranteed and provider availability is "
+        "not verified without a live call."
+    )
+
+
+def readiness(secrets, *, confirmed, cooldown_until=0, env=None, version=None,
+              identity_report=None):
+    """Version-aware readiness. Zero network calls; reasons are sanitized."""
     try:
-        cfg = Settings.load(secrets, env)
-        with quota.lock:
-            quota.check_start(cooldown_until)
-        if confirmed is not True:
-            return "Confirmation required", "Confirm this trial to use public requests."
-        return "Ready", f"{cfg.model}: free capacity is not guaranteed."
+        cfg = Settings.load(secrets, env=env, version=version)
     except PublicError as exc:
         return exc.readiness, str(exc)
+    if confirmed is not True:
+        return "Confirmation required", "Confirm this trial to use public requests."
+    now = time.monotonic()
+    with quota.lock:
+        active = quota.active
+        if active is not None:
+            if active.used >= active.settings.limits.max_model_calls:
+                return ("Quota exhausted",
+                        "The shared public trial call budget is exhausted.")
+            return "Trial already running", "Wait for the active public trial to finish."
+        if now < quota.blocked_until:
+            return ("Temporarily unavailable",
+                    "Provider backoff is active; this free model is temporarily "
+                    "unavailable.")
+        try:
+            quota.check_window(now)
+        except PublicError:
+            return ("Quota exhausted",
+                    "The shared request window is exhausted; wait for it to reset.")
+        if now < cooldown_until:
+            return "Temporarily unavailable", "Session cooldown active. Try again later."
+    if isinstance(identity_report, dict):
+        state = identity_report.get("aggregate_status")
+        if state == "FAILED":
+            return (
+                "Temporarily unavailable",
+                "A responding model did not match its assignment; investigate the "
+                "identity mismatch before starting another version run.",
+            )
+        if state == "UNVERIFIED":
+            return (
+                "Temporarily unavailable",
+                "Identity verification incomplete: the responding model was not "
+                "confirmed on every call.",
+            )
+    return "Ready", _ready_reason(cfg)
+
+
+def version_readiness(secrets, *, confirmed, cooldown_until=0, env=None,
+                      identity_report=None) -> dict:
+    """Readiness for both execution versions; an incomplete Version 2 never hides Version 1."""
+    report = {}
+    for version in EXECUTION_VERSIONS:
+        status, reason = readiness(
+            secrets, confirmed=confirmed, cooldown_until=cooldown_until, env=env,
+            version=version, identity_report=identity_report,
+        )
+        report[version] = {
+            "status": status,
+            "ready": status == "Ready",
+            "reason": reason,
+        }
+    return report
 
 
 @contextmanager
-def public_trial(secrets, *, confirmed, cooldown_until):
-    cfg = Settings.load(secrets)
+def public_trial(secrets, *, confirmed, cooldown_until=0, env=None, version=None):
+    cfg = Settings.load(secrets, env=env, version=version)
     if confirmed is not True:
         raise PublicError("Confirmation required", "Confirm the public trial first.")
-    client = PublicClient(cfg)
+    trial = PublicTrial(cfg)
+    if cfg.version is None:
+        client = PublicClient(cfg, trial=trial)
+    else:
+        assignment = cfg.assignment(cfg.version)
+
+        def factory(participant, model, provider, options):
+            return PublicClient(cfg, trial=trial, model=model)
+
+        client = build_routed_client(
+            assignment,
+            client_factory=factory,
+            reviewer_model=cfg.reviewer_model,
+            client_type=PublicRoutedClient,
+        )
     with quota.lock:
         quota.check_start(cooldown_until)
-        quota.active = client
+        quota.active = trial
     try:
         yield client
     finally:
         with quota.lock:
-            quota.active = None
+            if quota.active is trial:
+                quota.active = None
 
 
 class PublicClient:
@@ -148,19 +473,31 @@ class PublicClient:
     temperature = 0.7
     max_tokens = 4096
 
-    def __init__(self, settings):
+    def __init__(self, settings: Settings, trial: Optional[PublicTrial] = None,
+                 model: Optional[str] = None):
         self.settings = settings
-        self.model = settings.model
-        self.used = 0
-        self.deadline = time.monotonic() + settings.limits.max_trial_seconds
+        self.trial = trial if trial is not None else PublicTrial(settings)
+        self.approved_model = settings.model if model is None else model
+        self.model = self.approved_model
         self.model_selection = "free_router" if self.model == "openrouter/free" else "fixed_free"
+
+    @property
+    def used(self) -> int:
+        return self.trial.used
+
+    @property
+    def deadline(self) -> float:
+        return self.trial.deadline
+
+    def quota_report(self) -> dict:
+        return _quota_report(self.trial)
 
     def complete(self, system, user, temperature=None):
         cfg = self.settings
-        if self.model != cfg.model or not free_model(cfg.model):
+        if self.model != self.approved_model or not free_model(self.model):
             raise PublicError("Configuration required", "Unapproved model at request boundary.")
         quota.reserve(self)
-        payload = {"model": cfg.model, "messages": [{"role": "system", "content": system},
+        payload = {"model": self.model, "messages": [{"role": "system", "content": system},
                                                    {"role": "user", "content": user}],
                    "temperature": self.temperature if temperature is None else temperature,
                    "max_tokens": self.max_tokens,
@@ -186,8 +523,11 @@ class PublicClient:
             response = connection.getresponse()
             if response.status == 429:
                 quota.backoff(response.getheader("Retry-After"))
-                raise PublicError("Quota exhausted", "OpenRouter quota exhausted. Wait before retrying.",
-                                  "public_quota")
+                raise PublicError(
+                    "Quota exhausted",
+                    "Quota exhausted: OpenRouter free rate limit reached. Wait before retrying.",
+                    "public_quota",
+                )
             if response.status != 200:
                 if response.status == 503 and response.getheader("Retry-After"):
                     quota.backoff(response.getheader("Retry-After"))
@@ -213,3 +553,47 @@ class PublicClient:
         finally:
             timer.cancel()
             connection.close()
+
+
+class PublicRoutedClient(RoutedClient):
+    """Role-routed public client bound to the one shared free-trial lease.
+
+    Every participant client and the reviewer client created for this run share
+    a single ``PublicTrial``: one lease, one call budget, one deadline, one
+    request window and one cooldown for the whole seven-plus-one trial.
+    """
+
+    def __init__(self, assignment, clients, *, reviewer_client=None,
+                 reviewer_model=None, identity_source="provider_reported",
+                 enforce_model_identity=True):
+        super().__init__(
+            assignment, clients, reviewer_client=reviewer_client,
+            reviewer_model=reviewer_model, identity_source=identity_source,
+            enforce_model_identity=enforce_model_identity,
+        )
+        sample = list(clients.values())
+        if reviewer_client is not None:
+            sample.append(reviewer_client)
+        trial_objs = [getattr(c, "trial", None) for c in sample]
+        if any(t is None for t in trial_objs) or len({id(t) for t in trial_objs}) != 1:
+            raise PublicError(
+                "Configuration required",
+                "All public participants and the reviewer must share one trial lease.",
+            )
+        self.trial = trial_objs[0]
+        self.model_selection = "fixed_free"
+
+    @property
+    def used(self) -> int:
+        return self.trial.used
+
+    @property
+    def deadline(self) -> float:
+        return self.trial.deadline
+
+    @property
+    def settings(self) -> Settings:
+        return self.trial.settings
+
+    def quota_report(self) -> dict:
+        return _quota_report(self.trial)

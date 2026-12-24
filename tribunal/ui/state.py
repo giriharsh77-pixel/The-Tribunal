@@ -235,7 +235,8 @@ def _record_pre_run_failure(state, provider_mode: str, exc: BaseException) -> No
     state.error_category = _safe_category(exc, {})
 
 
-def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
+def execute_trial(provider: str, *, confirmed: bool = False,
+                  execution_version: Optional[str] = None) -> bool:
     """Run one trial in a temporary run scope with sanitized success/failure capture.
 
     Live execution is re-authorized at execution time, requires explicit
@@ -291,7 +292,8 @@ def execute_trial(provider: str, *, confirmed: bool = False) -> bool:
         try:
             live_scope = public_free.public_trial(
                 secrets, confirmed=confirmed is True and state.get("confirm_free") is True,
-                cooldown_until=state.get("_free_until", 0))
+                cooldown_until=state.get("_free_until", 0),
+                version=execution_version)
             public_client = live_scope.__enter__()
             limits = public_client.settings.limits
             state["_free_until"] = time.monotonic() + public_client.settings.cooldown

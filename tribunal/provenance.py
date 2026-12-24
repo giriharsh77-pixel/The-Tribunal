@@ -70,7 +70,10 @@ def client_snapshot(client: Any) -> Dict[str, Any]:
             snapshot["model_identity_source"] = identity_source
     if getattr(client, "model_selection", None):
         snapshot.update(model_selection=client.model_selection, execution_policy="public_free_only",
-                        requested_model=client.model, max_http_attempts=1)
+                        max_http_attempts=1)
+        if "participant_models" not in snapshot:
+            # Routed clients already publish the full participant assignment.
+            snapshot["requested_model"] = client.model
     return snapshot
 
 

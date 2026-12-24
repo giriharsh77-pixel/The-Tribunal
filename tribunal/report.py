@@ -62,10 +62,28 @@ def render_case_report(results: dict) -> str:
             f"`{routing.get('reviewer_model')}`"
         )
         violations = routing.get("identity_violations") or []
+        aggregate = routing.get("identity_aggregate_status")
+        if aggregate:
+            L.append(f"- Identity verification: `{aggregate}`")
         L.append(
             f"- Responding-model identity checks: "
             f"{routing.get('identity_checked', 0)} call(s), {len(violations)} unexpected"
         )
+        requested_total = routing.get("distinct_requested_participant_models")
+        verified_total = routing.get("distinct_verified_participant_models")
+        if requested_total is not None:
+            L.append(
+                "- Distinct participant models requested / verified: "
+                f"{requested_total} / {verified_total}"
+            )
+        shared_quota = routing.get("shared_quota")
+        if isinstance(shared_quota, dict):
+            L.append(
+                "- Shared public quota (one lease for all seven plus the reviewer): "
+                f"{shared_quota.get('outbound_requests')} request(s) of "
+                f"{shared_quota.get('max_model_calls')} budget, "
+                f"{shared_quota.get('requests_last_minute')}/min window"
+            )
         for violation in violations:
             L.append(
                 f"  - {violation.get('participant')}: requested "

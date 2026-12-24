@@ -778,11 +778,24 @@ def run_case(
                 "enforce_model_identity": identity_report.get("enforce_model_identity"),
                 "identity_checked": identity_report.get("checked", 0),
                 "identity_violations": identity_report.get("violations", []),
+                "identity_aggregate_status": identity_report.get("aggregate_status"),
+                "distinct_requested_participant_models": identity_report.get(
+                    "distinct_requested_participant_models"
+                ),
+                "distinct_verified_participant_models": identity_report.get(
+                    "distinct_verified_participant_models"
+                ),
+                "prompt_version": prompts.PROMPT_VERSION,
                 "prompt_content": (
                     "identical to the single-LLM version; only participant model "
                     "assignment differs"
                 ),
             })
+            quota_report_fn = getattr(adv_client, "quota_report", None)
+            if not callable(quota_report_fn):
+                quota_report_fn = getattr(judge_client, "quota_report", None)
+            if callable(quota_report_fn):
+                model_routing["shared_quota"] = quota_report_fn()
         results = sanitize_value({
             "schema_version": SCHEMA_VERSION,
             "run_id": out_dir.name,
