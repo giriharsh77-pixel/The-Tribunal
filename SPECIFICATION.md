@@ -430,3 +430,11 @@ Cross-version comparison consumes the actual pipeline schema: aggregate identity
 requested and verified distinct participant counts, seven-role assignments, advocate order,
 and audit `counts`. Version 1 and Version 2 mappings are structurally validated. Missing
 measurements are not converted to zero, and incomplete evidence is disclosed.
+
+## Turn 08A — live provider failure handling
+
+Provider failures must remain distinct from academic validation rejection. Safe categories
+include authentication, credits, model identifier, request, policy, rate limit, capacity,
+HTTP server, network, timeout, malformed/empty response, token exhaustion, identity mismatch,
+and validation rejection. Public-free administrators may configure token budget, request
+(timeout 1–120 seconds), and trial timeout (1–600 seconds) within validated bounds.

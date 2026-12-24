@@ -687,3 +687,11 @@ legacy aliases. Version mappings are validated as exactly seven participants: on
 canonical underlying model for Version 1 and seven distinct models for Version 2.
 Missing traces, verdicts, tokens, cost, and identity are unavailable rather than zero
 or verified. GPT-5.6 Luna (`openai/gpt-5.6-luna`) performed this focused correction.
+
+## Turn 08A provider failure diagnostics
+
+The genuine deployed Version 1 failure was recorded accurately: four advocate provider
+errors, no completed advocates or judges, and no known underlying provider cause. GPT-5.6
+Luna (`openai/gpt-5.6-luna`) added sanitized HTTP/status, timeout, empty-response, JSON,
+identity-safe and provider-category propagation without exposing response bodies or keys.
+No live diagnostic was executed.

@@ -213,3 +213,17 @@ CI in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs those offli
 push and pull requests with Ubuntu, Python 3.14, least-privilege `contents: read`, no provider
 credentials and no untrusted secret references. Action versions are pinned to major release
 tags rather than commit SHAs; pin to reviewed SHAs in environments that require that policy.
+
+## Turn 08A failure diagnostics
+
+The operator-only diagnostic command makes exactly one public-free request only after
+explicit authorization and is not a full Tribunal run:
+
+```sh
+python -m tribunal diagnose --mode connectivity --model vendor/model:free --confirm-live
+python -m tribunal diagnose --mode advocate --model vendor/model:free --confirm-live
+```
+
+Do not run these commands during offline verification. They require the same server-side
+OpenRouter configuration and explicit operator policy as live execution. Output is
+sanitized and excludes provider response bodies, credentials, prompts and reasoning.

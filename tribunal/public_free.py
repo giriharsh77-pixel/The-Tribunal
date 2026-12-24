@@ -69,9 +69,20 @@ def free_model(model):
     return model == "openrouter/free" or bool(FREE_ID.fullmatch(model))
 
 
+def _public_http_category(status: int) -> str:
+    return {
+        400: "invalid_request", 401: "authentication_failure",
+        402: "insufficient_credits", 403: "provider_policy_rejection",
+        404: "invalid_model_identifier", 408: "request_timeout",
+        429: "rate_limit",
+    }.get(status, "http_server_error" if status >= 500 else "public_unavailable")
+
+
 class PublicError(LLMError):
-    def __init__(self, status, message, category="public_unavailable"):
-        super().__init__(message, category=category, retryable=False)
+    def __init__(self, status, message, category="public_unavailable", *, diagnostics=None):
+        super().__init__(message, category=category, retryable=False,
+                         status=diagnostics.get("http_status") if isinstance(diagnostics, dict) else None,
+                         diagnostics=diagnostics)
         self.readiness = status
 
 
@@ -122,6 +133,7 @@ class Settings:
     version: Optional[str] = None
     models: Dict[str, str] = field(default_factory=dict)
     reviewer_model: Optional[str] = None
+    max_tokens: int = 4096
 
     @classmethod
     def load(cls, secrets, env=None, version=None):
@@ -222,11 +234,13 @@ class Settings:
 
         limits = ExecutionLimits(max_model_calls=number("MAX_CALLS", 24, MIN_STANDARD_MODEL_CALLS, 60),
                                  max_retries=number("MAX_RETRIES", 2, 0, 5),
-                                 request_timeout_seconds=60, max_trial_seconds=300,
+                                 request_timeout_seconds=number("REQUEST_TIMEOUT_SECONDS", 60, 1, 120),
+                                 max_trial_seconds=number("TRIAL_TIMEOUT_SECONDS", 300, 1, 600),
                                  max_concurrent_trials=1)
         return cls(model, key, limits, number("COOLDOWN_SECONDS", 300, 1, 86400),
                    version=resolved_version, models=models,
-                   reviewer_model=reviewer_model)
+                   reviewer_model=reviewer_model,
+                   max_tokens=number("MAX_TOKENS", 4096, 1, 16384))
 
     def assignment(self, version=None):
         """The shared model-assignment contract for this configuration."""
@@ -471,8 +485,6 @@ class PublicClient:
     provider = "openrouter"
     execution_mode = "live"
     temperature = 0.7
-    max_tokens = 4096
-
     def __init__(self, settings: Settings, trial: Optional[PublicTrial] = None,
                  model: Optional[str] = None):
         self.settings = settings
@@ -480,6 +492,7 @@ class PublicClient:
         self.approved_model = settings.model if model is None else model
         self.model = self.approved_model
         self.model_selection = "free_router" if self.model == "openrouter/free" else "fixed_free"
+        self.max_tokens = settings.max_tokens
 
     @property
     def used(self) -> int:
@@ -527,18 +540,35 @@ class PublicClient:
                     "Quota exhausted",
                     "Quota exhausted: OpenRouter free rate limit reached. Wait before retrying.",
                     "public_quota",
+                    diagnostics={"http_status": 429, "retry_after_seconds": response.getheader("Retry-After")},
                 )
             if response.status != 200:
                 if response.status == 503 and response.getheader("Retry-After"):
                     quota.backoff(response.getheader("Retry-After"))
-                raise PublicError("Temporarily unavailable", "OpenRouter free capacity unavailable.")
+                raise PublicError("Temporarily unavailable", "OpenRouter free provider request failed.",
+                                  _public_http_category(response.status),
+                                  diagnostics={"http_status": response.status,
+                                               "retry_after_seconds": response.getheader("Retry-After"),
+                                               "content_exists": False})
             raw = response.read(1_048_577)
             if len(raw) > 1_048_576:
                 raise ValueError("oversize")
             data = json.loads(raw)
-            content = data["choices"][0]["message"]["content"]
+            if isinstance(data.get("error"), dict):
+                raise PublicError("Provider error", "Provider returned an error object; details redacted.",
+                                  "provider_error", diagnostics={"content_exists": False,
+                                  "provider_error_code": sanitize_visible_text(str(data["error"].get("code", "")))})
+            choices = data.get("choices") or []
+            if not choices:
+                raise PublicError("Invalid completion", "Provider returned no choices.",
+                                  "missing_choices", diagnostics={"content_exists": False})
+            choice = choices[0]
+            finish_reason = choice.get("finish_reason")
+            content = choice.get("message", {}).get("content")
             if not isinstance(content, str) or not content.strip():
-                raise ValueError("empty")
+                raise PublicError("Invalid completion", "Provider returned no usable model content.",
+                                  "token_limit_exhaustion" if finish_reason in ("length", "max_tokens") else "missing_model_content",
+                                  diagnostics={"content_exists": False, "finish_reason": finish_reason})
             if time.monotonic() >= self.deadline:
                 raise PublicError("Temporarily unavailable", "Public trial deadline reached.")
             actual = data.get("model")
@@ -548,8 +578,17 @@ class PublicClient:
             content = content.replace(cfg.key, "[REDACTED]")
             _notify_response(content, data)
             return content
-        except (OSError, HTTPException, KeyError, IndexError, TypeError, ValueError):
-            raise PublicError("Temporarily unavailable", "Invalid, empty or unavailable free completion.") from None
+        except (socket.timeout, TimeoutError):
+            raise PublicError("Timed out", "Provider request timed out.", "request_timeout",
+                              diagnostics={"content_exists": False}) from None
+        except (OSError, HTTPException):
+            raise PublicError("Network failure", "Could not connect to the provider.",
+                              "network_connection_failure",
+                              diagnostics={"content_exists": False}) from None
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError):
+            raise PublicError("Invalid completion", "Provider returned invalid JSON or completion data.",
+                              "invalid_response_json",
+                              diagnostics={"content_exists": False}) from None
         finally:
             timer.cancel()
             connection.close()

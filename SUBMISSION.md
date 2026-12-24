@@ -90,3 +90,6 @@ Turn 07E contract verification corrected comparison field mappings against genui
 mock artifacts and added integration coverage for seven-role assignments, canonical identity
 fields, audit counts, and evidence traces. Offline suite result: **264 passed**. No live or
 browser verification was performed.
+
+Turn 08A documents the genuine failed OpenRouter Version 1 trial and adds offline-tested
+provider failure diagnostics. No live diagnostic or successful live result is claimed.

@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -220,11 +221,13 @@ class LLMError(RuntimeError):
     """Provider/configuration error with a sanitized category for audit records."""
 
     def __init__(self, message: str, *, category: str = "provider_error",
-                 retryable: bool = True, status: Optional[int] = None):
+                 retryable: bool = True, status: Optional[int] = None,
+                 diagnostics: Optional[dict] = None):
         super().__init__(message)
         self.category = category
         self.retryable = retryable
         self.status = status
+        self.diagnostics = sanitize_value(diagnostics) if isinstance(diagnostics, dict) else {}
 
 
 _SECRET_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{4,}\b")
@@ -237,6 +240,19 @@ _HIDDEN_REASONING_KEYS = {
     "reasoning_content", "reasoning", "chain_of_thought", "hidden_reasoning",
     "internal_reasoning", "internal_monologue", "thinking", "thoughts",
 }
+
+
+def _http_failure_category(status: int) -> str:
+    return {
+        400: "invalid_request",
+        401: "authentication_failure",
+        402: "insufficient_credits",
+        403: "provider_policy_rejection",
+        404: "invalid_model_identifier",
+        408: "request_timeout",
+        409: "provider_capacity_unavailable",
+        429: "rate_limit",
+    }.get(status, "http_server_error" if status >= 500 else "provider_error")
 
 
 def sanitize_visible_text(text: str, limit: Optional[int] = None) -> str:
@@ -579,16 +595,31 @@ class OpenAICompatClient:
                         raise LLMError(
                             "Empty completion returned by the model; response diagnostics: "
                             + json.dumps(details, ensure_ascii=False),
-                            category="empty_completion", retryable=False,
+                            category="token_limit_exhaustion" if data.get("incomplete_details") else "empty_completion",
+                            retryable=False, diagnostics={
+                                "content_exists": False, "finish_reason": data.get("status"),
+                                "usage": _normalize_usage(data.get("usage")),
+                            },
                         )
                 else:
+                    if isinstance(data.get("error"), dict):
+                        provider_error = data["error"]
+                        code = provider_error.get("code")
+                        category = _http_failure_category(int(code)) if str(code).isdigit() else "provider_error"
+                        raise LLMError("Provider returned an error object; details redacted.",
+                                       category=category, retryable=False,
+                                       diagnostics={"provider_error_code": sanitize_visible_text(str(code))
+                                                    if code is not None else None,
+                                                    "content_exists": False})
                     choices = data.get("choices") or []
                     if not choices:
                         details = {"response_keys": sorted(data), "usage": data.get("usage")}
                         raise LLMError(
                             "Empty completion returned by the model (no choices); response "
                             "diagnostics: " + json.dumps(details, ensure_ascii=False),
-                            category="empty_completion", retryable=False,
+                            category="missing_choices", retryable=False, diagnostics={
+                                "content_exists": False, "usage": _normalize_usage(data.get("usage")),
+                            },
                         )
                     choice = choices[0]
                     msg = choice.get("message") or {}
@@ -607,7 +638,13 @@ class OpenAICompatClient:
                         raise LLMError(
                             "Empty completion returned by the model; response diagnostics: "
                             + json.dumps(details, ensure_ascii=False),
-                            category="empty_completion", retryable=False,
+                            category=("token_limit_exhaustion" if choice.get("finish_reason") in
+                                      ("length", "max_tokens", "token_limit") else "missing_model_content"),
+                            retryable=False, diagnostics={
+                                "content_exists": bool(content.strip()) if isinstance(content, str) else False,
+                                "finish_reason": choice.get("finish_reason"),
+                                "usage": _normalize_usage(data.get("usage")),
+                            },
                         )
                 _notify_response(content, data)
                 return content
@@ -628,9 +665,10 @@ class OpenAICompatClient:
                     message = f"HTTP {e.code} from {host}. Provider response body redacted."
                 last_err = LLMError(
                     message,
-                    category="provider_http_error",
+                    category=_http_failure_category(e.code),
                     retryable=e.code in (408, 409, 429, 500, 502, 503, 504),
                     status=e.code,
+                    diagnostics={"http_status": e.code, "content_exists": False},
                 )
                 if e.code not in (408, 409, 429, 500, 502, 503, 504):
                     raise last_err
@@ -638,11 +676,19 @@ class OpenAICompatClient:
                 # A successful HTTP response with no text is diagnostic, not a transient network
                 # failure. Retrying it can burn quota without changing the request.
                 raise
-            except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError, ValueError) as e:
+            except (TimeoutError, socket.timeout) as e:
+                last_err = LLMError("provider request timed out; details redacted",
+                                    category="request_timeout", diagnostics={"content_exists": False})
+            except urllib.error.URLError as e:
                 last_err = LLMError(
                     f"provider transport error ({type(e).__name__}); details redacted",
-                    category="provider_network_error",
+                    category="network_connection_failure",
+                    diagnostics={"content_exists": False},
                 )
+            except (KeyError, json.JSONDecodeError, ValueError) as e:
+                last_err = LLMError(f"provider response was not valid JSON; details redacted",
+                                    category="invalid_response_json", retryable=False,
+                                    diagnostics={"content_exists": False})
             time.sleep(min(2 ** attempt * 2, 30))
         category = getattr(last_err, "category", "provider_error")
         raise LLMError(

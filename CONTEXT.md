@@ -132,3 +132,10 @@ Genuine routed mock artifacts confirmed the pipeline contract. Comparison now us
 canonical routing identity/count/order fields and audit metrics, rejects malformed or
 failed mappings, and preserves missing values as unavailable. Offline verification passed
 264 tests; no live or browser verification was performed.
+
+## Turn 08A status
+
+Turn 08A added safe provider diagnostic categories, response metadata, configurable public
+free token/request/trial limits, and an operator-only single-request `diagnose` CLI. The
+reported deployed failure remains categorized as provider availability until a diagnostic
+response establishes a more specific cause.

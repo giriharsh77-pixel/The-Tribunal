@@ -282,6 +282,7 @@ def call_with_validation(
                 "error_category": category,
                 "validation_outcome": "provider_error",
                 "retry_status": "retry_scheduled" if retry_scheduled else "exhausted",
+                "diagnostics": dict(getattr(provider_exc, "diagnostics", {}) or {}),
             })
             if call_id is not None:
                 attempt["call_id"] = call_id

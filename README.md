@@ -369,3 +369,7 @@ Turn 07E corrected the comparison contract against genuine routed mock artifacts
 canonical identity/count/order fields, seven-role assignment validation, and honest missing
 metric behavior. The full offline suite passed 264 tests; live and browser verification were
 not performed.
+
+Turn 08A adds sanitized provider-failure diagnostics and configurable public-free limits.
+Provider failures retain their category in attempts and failed audit manifests; no live
+provider verification was performed during this turn.

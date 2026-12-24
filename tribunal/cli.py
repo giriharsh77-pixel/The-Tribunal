@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+import json
 from pathlib import Path
 
 from .evals import fact_discipline, persona_fidelity
@@ -29,6 +30,8 @@ from .routing import (
 )
 from .safeguards import assert_live_execution_allowed
 from .report import render_case_report, render_experiment_report
+from . import public_free, prompts
+from .llm import extract_json
 
 
 def _slug(s: str) -> str:
@@ -146,6 +149,11 @@ def main(argv=None) -> int:
     r.add_argument("--repeat", type=int, default=1, help="number of independent full runs")
     r.add_argument("--out", default="runs", help="parent folder for run output")
 
+    d = sub.add_parser("diagnose", help="one operator-authorized public-free provider diagnostic")
+    d.add_argument("--mode", choices=("connectivity", "advocate"), default="connectivity")
+    d.add_argument("--model", default=None, help="fixed administrator-approved vendor/model:free")
+    d.add_argument("--confirm-live", action="store_true", help="explicitly authorize one live request")
+
     for name, hlp in (("stability", "repeat the judges on a saved run"),
                       ("order", "shuffle advocate order on a saved run"),
                       ("ablation", "compare judge prompt variants on a saved run")):
@@ -173,6 +181,34 @@ def main(argv=None) -> int:
         _load_dotenv()
 
     try:
+        if args.cmd == "diagnose":
+            if not args.confirm_live:
+                print("error: diagnostic requires --confirm-live", file=sys.stderr)
+                return 2
+            if args.model is not None:
+                os.environ["TRIBUNAL_PUBLIC_SINGLE_MODEL"] = args.model
+            settings = public_free.Settings.load({}, version="single_llm")
+            with public_free.public_trial({}, confirmed=True, version="single_llm") as client:
+                started = time.monotonic()
+                system = "Return JSON only with a short connectivity acknowledgement."
+                user = '{"diagnostic":"connectivity"}'
+                if args.mode == "advocate":
+                    system = prompts.advocate_system("jon", __import__("tribunal.profiles", fromlist=["ADVOCATES"]).ADVOCATES["jon"])
+                    user = prompts.advocate_user()
+                try:
+                    raw = client.complete(system, user)
+                    parsed = extract_json(raw) if args.mode == "advocate" else None
+                    payload = {"status": "ok", "requested_model": settings.model,
+                               "content_exists": bool(raw), "json_valid": parsed is not None if args.mode == "advocate" else None,
+                               "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
+                               "failure_category": None}
+                except LLMError as exc:
+                    payload = {"status": "failed", "requested_model": settings.model,
+                               "content_exists": False, "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
+                               "failure_category": getattr(exc, "category", "provider_error"),
+                               "diagnostics": getattr(exc, "diagnostics", {})}
+            print(json.dumps(payload, sort_keys=True))
+            return 0 if payload["status"] == "ok" else 1
         if args.cmd == "run":
             assignment = None
             if args.execution_version:

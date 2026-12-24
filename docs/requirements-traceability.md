@@ -125,3 +125,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 07E — schema integration correction
 
 | Turn 07E | Comparison contract alignment with routed pipeline/audit artifacts | `tribunal/comparison.py`, `tests/test_turn07d_comparison.py` | Actual CLI-routed mock integration regression plus full suite | Implemented; canonical identity/count/order fields and honest missing values verified offline | Live/browser verification outstanding |
+
+### Turn 08A — live failure diagnostics
+
+| Turn 08A | Sanitized provider failure propagation and bounded public-free settings | `tribunal/llm.py`, `tribunal/public_free.py`, `tribunal/pipeline.py`, `tribunal/cli.py` | Existing public-free and runtime-audit tests; full offline suite | Implemented and verified offline; no live root cause claimed | Live diagnostic and browser verification outstanding |

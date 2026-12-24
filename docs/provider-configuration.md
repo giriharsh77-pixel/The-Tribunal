@@ -238,3 +238,15 @@ Unsupported configuration fails explicitly before a request:
 Missing or malformed server Secrets degrade safely in the UI to an unconfigured/disabled state
 rather than exposing configuration values. Tokens and cost are only reported when the provider
 returns usage; otherwise artifacts state unavailable rather than estimating.
+
+## Turn 08A public-free reliability settings
+
+Optional server-side settings are validated and conservative by default:
+
+- `TRIBUNAL_PUBLIC_MAX_TOKENS` — default 4096, range 1–16384.
+- `TRIBUNAL_PUBLIC_REQUEST_TIMEOUT_SECONDS` — default 60, range 1–120.
+- `TRIBUNAL_PUBLIC_TRIAL_TIMEOUT_SECONDS` — default 300, range 1–600.
+
+These settings do not disable call ceilings, rate limits, cooldowns, concurrency limits,
+zero-price enforcement, or fixed free-model validation. They never cause automatic paid
+fallback or routing.

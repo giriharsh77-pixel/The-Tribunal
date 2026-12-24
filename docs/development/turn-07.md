@@ -192,3 +192,11 @@ relying only on handcrafted fixtures. The comparison engine was corrected to con
 canonical routing fields and audit metric counts, validate exact seven-role V1/V2 mappings,
 and distinguish unavailable data from zero. Focused tests passed 4, combined 07C/07D/07E
 tests passed 25, and the complete offline suite passed 264.
+
+### Turn 08A — provider failure diagnostics
+
+GPT-5.6 Luna (`openai/gpt-5.6-luna`) continued the project with a focused reliability turn.
+The deployed failure remains a sanitized provider-unavailable observation, not a known root
+cause. Failure categories and safe diagnostics were strengthened, public-free generation and
+time limits became administrator-configurable within bounds, and an operator-only one-request
+diagnostic CLI was added. No live diagnostic was executed.
