@@ -83,7 +83,12 @@ def test_public_ui_http_and_bundle(monkeypatch, status):
     from tribunal import public_free
     from tribunal.ui import state
     monkeypatch.setattr(public_free, "quota", public_free.PublicQuota())
-    monkeypatch.setattr(state, "server_secrets", lambda: SETTINGS)
+    settings = dict(
+        SETTINGS,
+        TRIBUNAL_PUBLIC_SINGLE_MODEL="vendor/selected:free",
+        TRIBUNAL_PUBLIC_REVIEWER_MODEL="vendor/selected:free",
+    )
+    monkeypatch.setattr(state, "server_secrets", lambda: settings)
     calls = []
 
     class Connection:
@@ -94,7 +99,7 @@ def test_public_ui_http_and_bundle(monkeypatch, status):
             assert method == "POST" and path == "/api/v1/chat/completions"
             assert headers["Authorization"] == "Bearer fake-public-only"
             payload = json.loads(body)
-            assert payload["model"] == "openrouter/free"
+            assert payload["model"] == "vendor/selected:free"
             assert not {"models", "reasoning_effort"} & payload.keys()
             calls.append(payload)
             system, user = [m["content"] for m in payload["messages"]]
@@ -109,7 +114,7 @@ def test_public_ui_http_and_bundle(monkeypatch, status):
 
         def read(self, size):
             return json.dumps({"choices": [{"message": {"content": self.content}}],
-                               "model": "vendor/selected"}).encode()
+                               "model": "vendor/selected:free"}).encode()
 
         def close(self):
             pass

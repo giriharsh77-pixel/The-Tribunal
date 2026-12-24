@@ -9,6 +9,7 @@ from ..facts import FACT_TITLES, FACTS, SOURCE
 from ..profiles import ADVOCATES
 from . import components
 from .components import empty_state, esc
+from .courtroom import VERSION_LABELS
 from .state import execute_trial
 
 
@@ -17,6 +18,30 @@ def evidence_fact(fact_id) -> Optional[str]:
     if not isinstance(fact_id, str):
         return None
     return FACTS.get(fact_id)
+
+
+def _model_attribution(result: dict, key: str) -> str:
+    """Return a sanitized model-attribution line for one participant, or empty."""
+    routing = result.get("model_routing") if isinstance(result, dict) else None
+    if not isinstance(routing, dict):
+        return ""
+    models = routing.get("participant_models") or {}
+    model = models.get(key)
+    identity = routing.get("identity_aggregate_status")
+    distinct = routing.get("distinct_verified_participant_models")
+    version = routing.get("execution_version")
+    parts = []
+    if model:
+        parts.append(f"assigned model: {esc(model)}")
+    if version:
+        parts.append(f"version: {VERSION_LABELS.get(version, version)}")
+    if identity:
+        parts.append(f"identity: {esc(identity)}")
+    if distinct is not None:
+        parts.append(f"verified participants: {distinct}")
+    if not parts:
+        return ""
+    return " · ".join(parts)
 
 
 def _run_demo() -> None:
@@ -63,13 +88,17 @@ def _render_optional_structured(key: str, output: dict) -> None:
                     _render_fact_buttons(f"{key}_open", idx, item.get("facts"), "open question")
 
 
-def _render_advocate(key: str, record: dict) -> None:
+def _render_advocate(key: str, record: dict, result: Optional[dict] = None) -> None:
     profile = ADVOCATES.get(key, {})
     name = record.get("name") or profile.get("name") or key
     side = record.get("side") or profile.get("side") or "Unknown side"
     with st.container(border=True):
         st.markdown(f"### {esc(name)}")
         components.badge(side, "defense" if side == "Defense" else "prosecution")
+        if result is not None:
+            attribution = _model_attribution(result, key)
+            if attribution:
+                st.caption(attribution)
         output = record.get("output") if isinstance(record.get("output"), dict) else None
         if record.get("ok") is not True or output is None:
             st.warning("No valid argument is available for this advocate.")
@@ -179,7 +208,7 @@ def render_arguments() -> None:
             record = advocates.get(key)
             with cols[idx % 2]:
                 if isinstance(record, dict):
-                    _render_advocate(key, record)
+                    _render_advocate(key, record, result)
                 else:
                     st.warning(f"No recorded output for {ADVOCATES.get(key, {}).get('name', key)}.")
 

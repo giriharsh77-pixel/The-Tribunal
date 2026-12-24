@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from .. import public_free
 from ..facts import (
     CASE_ID,
     EVIDENCE_RULES,
@@ -19,7 +20,15 @@ from ..facts import (
 from ..profiles import ADVOCATES, BIBLIOGRAPHY, JUDGES
 from . import components
 from .components import esc
-from .state import PROVIDER_LIVE, execute_trial, request_navigation
+from .courtroom import VERSION_LABELS, VERSION_STATS, VERSION_SUBTITLES
+from .state import (
+    PROVIDER_FREE,
+    PROVIDER_LIVE,
+    execute_trial,
+    request_navigation,
+    select_execution_version,
+    server_secrets,
+)
 
 
 def _explore_evidence() -> None:
@@ -37,6 +46,20 @@ def _configure_live() -> None:
 
 def _run_demo() -> None:
     execute_trial("mock", confirmed=False)
+    request_navigation("Live Courtroom")
+
+
+def _configure_version(version: str) -> None:
+    """Pre-select an academic execution version and open the Live Courtroom.
+
+    Changing the version clears stale confirmations and results so a Version 1
+    setup never leaks into a Version 2 run.
+    """
+    select_execution_version(version)
+    st.session_state.provider_choice = PROVIDER_FREE
+    st.session_state.live_confirmed = False
+    st.session_state.confirm_live = False
+    st.session_state.confirm_free = False
     request_navigation("Live Courtroom")
 
 
@@ -62,6 +85,48 @@ def render_dossier() -> None:
     )):
         with col:
             components.meta_card(label, value)
+
+    st.subheader("Execution versions")
+    st.caption(
+        "Two academic execution versions share one case, one pipeline and one set of "
+        "evidence rules. They differ only in which model plays each participant."
+    )
+    secrets = server_secrets()
+    try:
+        readiness_report = public_free.version_readiness(
+            secrets, confirmed=False, cooldown_until=0, env={},
+        )
+    except public_free.PublicError:
+        readiness_report = {
+            "single_llm": {"status": "Configuration required", "ready": False, "reason": "Public free lane not configured."},
+            "multi_llm": {"status": "Configuration required", "ready": False, "reason": "Public free lane not configured."},
+        }
+    vcols = st.columns(2)
+    with vcols[0]:
+        components.version_card(
+            VERSION_LABELS["single_llm"],
+            VERSION_SUBTITLES["single_llm"],
+            *VERSION_STATS["single_llm"],
+            readiness_report["single_llm"]["status"],
+            readiness_report["single_llm"]["reason"],
+            key="dossier_configure_v1",
+            on_configure=lambda: _configure_version("single_llm"),
+        )
+    with vcols[1]:
+        components.version_card(
+            VERSION_LABELS["multi_llm"],
+            VERSION_SUBTITLES["multi_llm"],
+            *VERSION_STATS["multi_llm"],
+            readiness_report["multi_llm"]["status"],
+            readiness_report["multi_llm"]["reason"],
+            key="dossier_configure_v2",
+            on_configure=lambda: _configure_version("multi_llm"),
+        )
+    st.caption(
+        "The controlled comparison holds everything identical between versions except the "
+        "participant model assignment. Select a version below to open the Live Courtroom "
+        "with that version pre-selected."
+    )
 
     st.subheader("Begin")
     st.caption(

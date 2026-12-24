@@ -113,3 +113,68 @@ def fact_detail(fact_id: Optional[str], *, context: str = "") -> None:
 def bullet_list(items: Iterable[str]) -> None:
     for item in items:
         st.markdown(f"- {esc(item)}")
+
+
+def version_card(title: str, subtitle: str, participant_models: int,
+                 advocates: int, judges: int, status: str, reason: str,
+                 key: str, on_configure) -> None:
+    """Render a version card on the Case Dossier homepage.
+
+    Shows the participant-model count, advocate/judge counts and the current
+    server-side readiness status for one academic execution version. Never makes
+    a model call.
+    """
+    tone = "success" if status == "Ready" else ("warning" if status in ("Confirmation required",) else "neutral")
+    with st.container(border=True):
+        st.markdown(f"### {esc(title)}")
+        st.caption(esc(subtitle))
+        cols = st.columns(3)
+        with cols[0]:
+            components_meta = (
+                f'<div class="tribunal-meta-card">'
+                f'<div class="tribunal-meta-label">Participant models</div>'
+                f'<div class="tribunal-meta-value">{participant_models}</div>'
+                f'</div>'
+            )
+            st.markdown(components_meta, unsafe_allow_html=True)
+        with cols[1]:
+            st.markdown(
+                '<div class="tribunal-meta-card">'
+                f'<div class="tribunal-meta-label">Advocates</div>'
+                f'<div class="tribunal-meta-value">{advocates}</div>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+        with cols[2]:
+            st.markdown(
+                '<div class="tribunal-meta-card">'
+                f'<div class="tribunal-meta-label">Judges</div>'
+                f'<div class="tribunal-meta-value">{judges}</div>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+        st.markdown("**Configuration readiness**")
+        status_label = {
+            "Ready": "Ready to attempt execution",
+            "Confirmation required": "Confirm the trial to proceed",
+            "Configuration required": "Server configuration incomplete",
+            "Temporarily unavailable": "Temporarily unavailable",
+            "Quota exhausted": "Call budget exhausted",
+            "Trial already running": "A trial is already running",
+        }.get(status, status)
+        badge(status_label, tone)
+        st.caption(reason or "No configuration status available.")
+        st.button(
+            f"Configure {title}",
+            key=key,
+            on_click=on_configure,
+            width="stretch",
+        )
+
+
+def readiness_panel(status: str, reason: str, key_prefix: str = "readiness") -> None:
+    """Show a sanitized readiness status and reason without revealing internals."""
+    tone = "success" if status == "Ready" else ("warning" if status == "Confirmation required" else "neutral")
+    st.markdown("**Version readiness**")
+    badge(status, tone)
+    st.caption(reason or "No status recorded.")

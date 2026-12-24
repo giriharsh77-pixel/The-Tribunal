@@ -5,7 +5,7 @@ from typing import Optional
 
 import streamlit as st
 
-from .. import recorded, public_free, llm
+from .. import recorded, public_free, llm, routing
 from ..facts import CASE_ID, FACT_TITLES, FACTS
 from ..profiles import ADVOCATES, JUDGES
 from ..safeguards import MAX_BOUNDED_RETRIES, MIN_STANDARD_MODEL_CALLS, assert_live_execution_allowed
@@ -21,9 +21,36 @@ from .state import (
     mode_label,
     parse_session_json,
     request_navigation,
-    server_secrets,
+    select_execution_version,
     session_call_log,
 )
+from tribunal.ui import state as tribunal_ui_state
+
+# Participant display metadata: key -> (name, role, side/lens)
+PARTICIPANT_ROLES = {
+    "jon": ("Jon Snow", "Advocate", "Defense"),
+    "tyrion": ("Tyrion Lannister", "Advocate", "Defense"),
+    "daenerys": ("Daenerys Targaryen", "Advocate", "Prosecution"),
+    "grey_worm": ("Grey Worm", "Advocate", "Prosecution"),
+    "kant": ("Judge A — Kant", "Judge", "Duty and Right"),
+    "mill": ("Judge B — Mill", "Judge", "Harm and Liberty"),
+    "arendt": ("Judge C — Arendt", "Judge", "Power and Responsibility"),
+}
+
+VERSION_LABELS = {
+    "single_llm": "Version 1 — Single LLM",
+    "multi_llm": "Version 2 — Seven distinct LLMs",
+}
+
+VERSION_SUBTITLES = {
+    "single_llm": "One language model performs all four advocate and three judicial roles using independent contexts.",
+    "multi_llm": "Seven different language models perform the seven participant roles under the same case conditions.",
+}
+
+VERSION_STATS = {
+    "single_llm": (1, 4, 3),
+    "multi_llm": (7, 4, 3),
+}
 
 
 def _sync_confirmation() -> None:
@@ -32,6 +59,118 @@ def _sync_confirmation() -> None:
 
 def _go(page: str) -> None:
     request_navigation(page)
+
+
+def _version_key(label: str) -> Optional[str]:
+    for key, value in VERSION_LABELS.items():
+        if value == label:
+            return key
+    return None
+
+
+def _version_assignment(secrets: dict, version: Optional[str]) -> dict:
+    """Resolve the participant model assignment for a version without making a call.
+
+    Returns a dict with keys: version_key, models, reviewer_model, configured,
+    status, reason. For the public free lane this reads server-side Settings;
+    for the offline mock lane it returns simulated assignments.
+    """
+    result: dict = {
+        "version_key": version,
+        "models": {},
+        "reviewer_model": None,
+        "configured": False,
+        "status": "Configuration required",
+        "reason": "No execution version selected.",
+    }
+    if version is None:
+        return result
+    result["version_key"] = version
+    if version == "single_llm":
+        result["advocates"] = 4
+        result["judges"] = 3
+    else:
+        result["advocates"] = 4
+        result["judges"] = 3
+
+    mode = st.session_state.get("provider_choice", PROVIDER_MOCK)
+    if mode == PROVIDER_FREE:
+        try:
+            cfg = public_free.Settings.load(secrets, env={}, version=version)
+            models = dict(cfg.models) if cfg.models else {}
+            result["models"] = models
+            result["reviewer_model"] = cfg.reviewer_model
+            result["configured"] = bool(models) and bool(cfg.reviewer_model)
+            status, reason = public_free.readiness(
+                secrets, confirmed=True, cooldown_until=0, env={}, version=version,
+            )
+            result["status"] = status
+            result["reason"] = reason
+        except public_free.PublicError as exc:
+            result["status"] = exc.readiness
+            result["reason"] = str(exc)
+    else:
+        # Mock or private live: assignment is conceptual; report configured.
+        if version == "single_llm":
+            result["models"] = {p: f"mock:demo-{version}-model" for p in routing.PARTICIPANTS}
+            result["reviewer_model"] = "mock:demo-reviewer"
+            result["configured"] = True
+            result["status"] = "Ready"
+            result["reason"] = "Offline mock demonstration; no provider calls."
+        else:
+            result["models"] = {
+                p: f"mock:demo-{p}-model" for p in routing.PARTICIPANTS
+            }
+            result["reviewer_model"] = "mock:demo-reviewer"
+            result["configured"] = True
+            result["status"] = "Ready"
+            result["reason"] = "Offline mock demonstration; no provider calls."
+    return result
+
+
+def _render_readiness_panel(status: str, reason: str) -> None:
+    tone = "success" if status == "Ready" else ("warning" if status == "Confirmation required" else "neutral")
+    st.markdown("**Version readiness**")
+    components.badge(status, tone)
+    st.caption(reason or "No status recorded.")
+
+
+def _render_assignment_dashboard(assignment: dict) -> None:
+    """Show the participant model assignment table before execution."""
+    st.subheader("Model assignment dashboard")
+    st.caption(
+        "Participant-to-model assignments are configured server-side and never "
+        "exposed for browser editing. The reviewer is tracked separately and is "
+        "not an eighth participant."
+    )
+    version_key = assignment.get("version_key")
+    cols = st.columns(4)
+    headers = ["Participant", "Role", "Assigned model", "Configuration status"]
+    for col, header in zip(cols, headers):
+        col.markdown(f"**{esc(header)}**")
+    models = assignment.get("models", {}) or {}
+    reviewer_model = assignment.get("reviewer_model")
+    configured = assignment.get("configured", False)
+    status = assignment.get("status", "Configuration required")
+    for participant in routing.PARTICIPANTS:
+        name, role, lens = PARTICIPANT_ROLES[participant]
+        model = models.get(participant)
+        model_display = esc(model) if model else "Not configured"
+        status_display = "Configured" if (model and configured) else "Pending"
+        row_cols = st.columns(4)
+        row_cols[0].markdown(esc(name))
+        row_cols[1].markdown(f"{role} · {lens}")
+        row_cols[2].markdown(model_display)
+        row_cols[3].markdown(status_display)
+    st.markdown("**Auxiliary reviewer (separate, not a participant model)**")
+    st.markdown(
+        f"- Reviewer model: {esc(reviewer_model) if reviewer_model else 'Not configured'}"
+    )
+    if version_key == "single_llm":
+        st.caption("Version 1: one participant model shared by all seven roles.")
+    else:
+        st.caption("Version 2: seven distinct participant models, one per role.")
+    st.caption(f"Readiness: {status} — {assignment.get('reason', '')}")
 
 
 def _agent_status(key: str, events: list[dict], final_status: str) -> str:
@@ -186,6 +325,27 @@ def render_courtroom() -> None:
     status = state.get("trial_status", "idle")
     running = status == "running" or bool(state.get("_trial_in_progress"))
 
+    # --- Academic execution version selector (separate from provider mode) ---
+    st.subheader("Academic execution version")
+    version_labels = [VERSION_LABELS["single_llm"], VERSION_LABELS["multi_llm"]]
+    widget_version = _version_key(st.session_state.get("execution_version_ui"))
+    stored_version = state.get("_selected_execution_version")
+    current_version = stored_version or widget_version or "single_llm"
+    default_index = 0 if current_version in (None, "single_llm") else 1
+    selected_label = st.radio(
+        "Execution version",
+        version_labels,
+        index=default_index,
+        key="execution_version_ui",
+        horizontal=True,
+        help="Version 1 uses one model for all seven participants; Version 2 uses seven distinct models.",
+    )
+    selected_version = _version_key(selected_label)
+    if selected_version != stored_version:
+        select_execution_version(selected_version)
+        current_version = selected_version
+
+    # --- Provider mode (existing) ---
     st.subheader("Execution mode")
     st.radio(
         "Choose provider",
@@ -200,9 +360,16 @@ def render_courtroom() -> None:
         "Offline mock demonstration: deterministic simulated mock outputs; no network or "
         "credentials. Live provider: uses server-configured provider settings and may incur cost."
     )
+    secrets = tribunal_ui_state.server_secrets()
+
+    def _run(version: str, provider: str, confirmed_flag: bool) -> None:
+        """Execute the selected version with the selected provider mode."""
+        select_execution_version(version)
+        from .state import execute_trial
+        execute_trial(provider, confirmed=confirmed_flag, execution_version=version)
+        st.rerun()
     if is_live:
-        disclosure = live_config_disclosure()
-        secrets = server_secrets()
+        disclosure = live_config_disclosure(secrets=secrets)
         try:
             assert_live_execution_allowed(llm.config_lookup("TRIBUNAL_OPERATOR_ID", secrets=secrets),
                                           secrets=secrets)
@@ -227,6 +394,13 @@ def render_courtroom() -> None:
             "costs or guarantee provider availability."
         )
 
+    # --- Version-aware readiness + model assignment dashboard ---
+    assignment = _version_assignment(secrets, current_version)
+    st.markdown("---")
+    _render_readiness_panel(assignment["status"], assignment["reason"])
+    _render_assignment_dashboard(assignment)
+
+    # --- Confirmation ---
     st.checkbox(
         "I confirm I want this session to send live provider calls for a full Tribunal trial "
         "(at least 14 calls before retries, subject to server caps).",
@@ -236,34 +410,93 @@ def render_courtroom() -> None:
     )
     confirmed = bool(state.get("live_confirmed")) and bool(state.get("confirm_live"))
     if is_free:
-        from . import state as trial_state
-        public_secrets = trial_state.server_secrets()
         accepted = st.checkbox("Confirm use of public OpenRouter free requests", key="confirm_free")
-        readiness, why = public_free.readiness(public_secrets, confirmed=accepted,
-                                               cooldown_until=state.get("_free_until", 0))
+        readiness, why = public_free.readiness(
+            secrets, confirmed=accepted, cooldown_until=state.get("_free_until", 0),
+            version=current_version,
+        )
         try:
-            config = public_free.Settings.load(public_secrets)
-            st.caption(f"OpenRouter · mode: live · {config.model} · public free-only · "
-                       f"minimum {MIN_STANDARD_MODEL_CALLS} calls · maximum {config.limits.max_model_calls} "
-                       f"· one trial at a time · 15 requests/minute. Free-model availability is not guaranteed.")
+            config = public_free.Settings.load(secrets, env={}, version=current_version)
+            st.caption(
+                f"OpenRouter · mode: live · {config.model} · public free-only · "
+                f"minimum {MIN_STANDARD_MODEL_CALLS} calls · maximum {config.limits.max_model_calls} "
+                f"· one trial at a time · 15 requests/minute. Free-model availability is not guaranteed."
+            )
         except public_free.PublicError:
             st.caption("OpenRouter · mode: live · public free-only · minimum 14 calls; no requests authorized.")
-        st.info(f"{readiness}: {why} Remaining provider quota is unknown. Free models may be unavailable.")
-        if st.button("Run free live Tribunal", key="run_free", disabled=readiness != "Ready" or running):
-            trial_state.execute_trial("public_free", confirmed=accepted)
-            st.rerun()
+        st.info(
+            f"{readiness}: {why} Remaining provider quota is unknown. Free models may be unavailable."
+        )
+        free_run_clicked = st.button(
+            "Run free live Tribunal",
+            key="run_free",
+            disabled=readiness != "Ready" or running,
+            width="stretch",
+        )
+        if free_run_clicked and not running:
+            _run("single_llm", "public_free", accepted)
     if not is_live and state.get("live_confirmed"):
         st.caption("Live confirmation is inactive while the offline mock demonstration is selected.")
 
+    # --- Version-specific execution buttons ---
+    st.markdown("**Run the Tribunal**")
     cols = st.columns(2)
+    version_ready = assignment["status"] == "Ready" and assignment["configured"]
+
     with cols[0]:
+        v1_disabled = (
+            running
+            or current_version != "single_llm"
+            or (is_free or is_live) and not version_ready
+        )
+        v1_clicked = st.button(
+            "Run Version 1 (Single LLM)",
+            key="run_version_1",
+            disabled=v1_disabled,
+            width="stretch",
+            help="One model plays all seven participants.",
+        )
+    with cols[1]:
+        v2_disabled = (
+            running
+            or current_version != "multi_llm"
+            or (is_free or is_live) and not version_ready
+        )
+        v2_clicked = st.button(
+            "Run Version 2 (Seven LLMs)",
+            key="run_version_2",
+            disabled=v2_disabled,
+            width="stretch",
+            type="primary",
+            help="Seven distinct models, one per participant.",
+        )
+
+    provider = "public_free" if is_free else ("openai" if is_live else "mock")
+
+    # Determine the correct confirmation flag based on provider mode:
+    # public free uses confirm_free; live provider uses live_confirmed + confirm_live.
+    if provider == "public_free":
+        run_confirmed = bool(state.get("confirm_free"))
+    elif provider == "openai":
+        run_confirmed = bool(state.get("live_confirmed")) and bool(state.get("confirm_live"))
+    else:
+        run_confirmed = False
+
+    if v1_clicked and not running:
+        _run("single_llm", provider, run_confirmed)
+    if v2_clicked and not running:
+        _run("multi_llm", provider, run_confirmed)
+
+    # Preserve existing run buttons for backward compatibility, gated by the selected version.
+    cols2 = st.columns(2)
+    with cols2[0]:
         mock_clicked = st.button(
             "Run offline mock demonstration",
             key="run_mock",
             disabled=running,
             width="stretch",
         )
-    with cols[1]:
+    with cols2[1]:
         live_clicked = st.button(
             "Run live Tribunal",
             key="run_live",
@@ -274,11 +507,11 @@ def render_courtroom() -> None:
 
     if mock_clicked and not running:
         from .state import execute_trial
-        execute_trial("mock", confirmed=False)
+        execute_trial("mock", confirmed=False, execution_version=current_version)
         st.rerun()
     elif live_clicked and not running:
         from .state import execute_trial
-        execute_trial("openai", confirmed=confirmed)
+        execute_trial("openai", confirmed=confirmed, execution_version=current_version)
         st.rerun()
 
     if state.get("error"):
@@ -325,7 +558,9 @@ def render_courtroom() -> None:
                 "human verification: not performed."
             )
         st.caption(
-            f"Trial {state.get('trial_id')} · mode: {mode_label(mode)} · "
+            f"Trial {state.get('trial_id')} · version: "
+            f"{VERSION_LABELS.get(state.get('_selected_execution_version'), state.get('_selected_execution_version') or 'legacy')} · "
+            f"mode: {mode_label(mode)} · "
             f"reviewed: {bool(state['result'].get('reviewed'))} · "
             f"review type: {review_prov.get('type', 'not recorded')} · "
             f"semantic approval: {'yes' if review_prov.get('semantic_approval') else 'no'} · "

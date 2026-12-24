@@ -6,6 +6,7 @@ import streamlit as st
 from ..profiles import JUDGES
 from . import components
 from .components import empty_state, esc
+from .courtroom import VERSION_LABELS
 from .state import execute_trial
 
 
@@ -13,7 +14,31 @@ def _run_demo() -> None:
     execute_trial("mock", confirmed=False)
 
 
-def _render_judge(key: str, record: dict) -> None:
+def _model_attribution(result: dict, key: str) -> str:
+    """Return a sanitized model-attribution line for one participant, or empty."""
+    routing = result.get("model_routing") if isinstance(result, dict) else None
+    if not isinstance(routing, dict):
+        return ""
+    models = routing.get("participant_models") or {}
+    model = models.get(key)
+    identity = routing.get("identity_aggregate_status")
+    distinct = routing.get("distinct_verified_participant_models")
+    version = routing.get("execution_version")
+    parts = []
+    if model:
+        parts.append(f"assigned model: {esc(model)}")
+    if version:
+        parts.append(f"version: {VERSION_LABELS.get(version, version)}")
+    if identity:
+        parts.append(f"identity: {esc(identity)}")
+    if distinct is not None:
+        parts.append(f"verified participants: {distinct}")
+    if not parts:
+        return ""
+    return " · ".join(parts)
+
+
+def _render_judge(key: str, record: dict, result: Optional[dict] = None) -> None:
     profile = JUDGES.get(key, {})
     name = record.get("name") or f"{profile.get('name', key)} - {profile.get('title', '')}"
     based_on = record.get("based_on") or profile.get("based_on", "")
@@ -21,6 +46,10 @@ def _render_judge(key: str, record: dict) -> None:
     with st.container(border=True):
         st.markdown(f"### {esc(name)}")
         st.caption(f"Framework lens: {platform_name(based_on)} · {profile.get('main_focus', '')}")
+        if result is not None:
+            attribution = _model_attribution(result, key)
+            if attribution:
+                st.caption(attribution)
         if record.get("ok") is not True or output is None:
             components.verdict_badge("INVALID")
             st.warning("No valid ruling is available for this judge.")
@@ -124,7 +153,7 @@ def render_chamber() -> None:
         record = judges.get(key)
         with cols[idx]:
             if isinstance(record, dict):
-                _render_judge(key, record)
+                _render_judge(key, record, result)
                 output = record.get("output") if isinstance(record.get("output"), dict) else {}
                 rows.append({
                     "Judge": record.get("name", JUDGES.get(key, {}).get("name", key)),

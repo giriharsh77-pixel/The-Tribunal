@@ -61,6 +61,9 @@ _DEFAULTS = {
     "selected_judge": None,
     "trial_started_at": None,
     "trial_finished_at": None,
+    "_selected_execution_version": None,
+    "version_results": {},
+    "version_selected_at": None,
 }
 
 
@@ -69,6 +72,24 @@ def init_state() -> None:
     for key, value in _DEFAULTS.items():
         if key not in st.session_state:
             st.session_state[key] = copy.deepcopy(value)
+
+
+def select_execution_version(version: Optional[str]) -> None:
+    """Record the user's selected academic execution version.
+
+    Changing the version clears confirmation and previous results so stale
+    confirmations, results and model assignments can never leak across versions.
+    Writes to an internal key (no widget uses it) so the write never conflicts
+    with a Streamlit widget key.
+    """
+    state = st.session_state
+    if state.get("_selected_execution_version") == version:
+        return
+    state["_selected_execution_version"] = version
+    state["version_selected_at"] = utc_timestamp()
+    state["error"] = None
+    state["error_category"] = None
+    state["trial_status"] = "idle"
 
 
 def server_secrets() -> dict:
@@ -516,6 +537,7 @@ __all__ = [
     "apply_pending_navigation",
     "reset_trial",
     "execute_trial",
+    "select_execution_version",
     "mode_label",
     "is_live_mode",
     "server_secrets",

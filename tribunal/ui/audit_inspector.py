@@ -11,6 +11,7 @@ from ..audit_analysis import ISO_LIMITATIONS, TRACE_LIMITATIONS
 from ..facts import CASE_ID, FACTS
 from . import components
 from .components import empty_state, esc
+from .courtroom import VERSION_LABELS
 from .state import execute_trial, is_live_mode, mode_label, parse_session_json, session_call_log
 
 DOWNLOAD_MIME = {
@@ -137,6 +138,65 @@ def _overview(state) -> None:
         st.markdown("**Sanitized model configuration**")
         _display_json(model_config)
         st.caption("Provider snapshots never include API keys, authorization headers or response bodies.")
+
+    # Version, assignment and identity verification (Turn 07B / 07C).
+    execution_routing = manifest.get("execution_routing") if isinstance(
+        manifest.get("execution_routing"), dict
+    ) else {}
+    if execution_routing:
+        st.markdown("**Execution version and model assignment**")
+        cols = st.columns(4)
+        with cols[0]:
+            components.meta_card(
+                "Version",
+                VERSION_LABELS.get(
+                    execution_routing.get("execution_version"),
+                    execution_routing.get("execution_version", "legacy"),
+                ),
+            )
+        with cols[1]:
+            components.meta_card(
+                "Reviewer model",
+                esc(execution_routing.get("reviewer_model") or "not recorded"),
+            )
+        with cols[2]:
+            components.meta_card(
+                "Distinct participant models",
+                str(execution_routing.get("distinct_participant_models", "unavailable")),
+            )
+        with cols[3]:
+            components.meta_card(
+                "Identity status",
+                esc(execution_routing.get("identity_aggregate_status", "not recorded")),
+            )
+        participant_models = execution_routing.get("participant_models") or {}
+        if participant_models:
+            st.caption("Participant-to-model assignment:")
+            rows = [
+                {
+                    "participant": esc(p),
+                    "model": esc(m),
+                }
+                for p, m in participant_models.items()
+            ]
+            st.dataframe(rows, width="stretch", hide_index=True)
+        identity_checked = execution_routing.get("identity_checked", 0)
+        identity_violations = execution_routing.get("identity_violations") or []
+        requested = execution_routing.get("distinct_requested_participant_models")
+        verified = execution_routing.get("distinct_verified_participant_models")
+        st.caption(
+            f"Identity checks: {identity_checked} call(s), {len(identity_violations)} unexpected · "
+            f"distinct requested participant models: {requested if requested is not None else 'unavailable'} · "
+            f"distinct verified participant models: {verified if verified is not None else 'unavailable'}"
+        )
+        shared_quota = execution_routing.get("shared_quota") or {}
+        if isinstance(shared_quota, dict) and shared_quota.get("scope"):
+            st.caption(
+                f"Shared quota: {shared_quota.get('outbound_requests', 0)} request(s) of "
+                f"{shared_quota.get('max_model_calls', 0)} budget · "
+                f"{shared_quota.get('requests_last_minute', 0)}/minute window · "
+                f"scope: {esc(shared_quota.get('scope', ''))}"
+            )
 
 
 def _context_inspector(state) -> None:

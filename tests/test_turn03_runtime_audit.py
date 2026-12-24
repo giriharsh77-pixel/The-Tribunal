@@ -725,7 +725,7 @@ def test_streamlit_execute_preserves_audit_bundle_in_session_state(monkeypatch):
     at = AppTest.from_file(str(app), default_timeout=30)
     at.run()
     assert not at.exception
-    at.button[0].click().run()
+    at.button(key="dossier_run_mock").click().run()
     assert not at.exception
     state = at.session_state
     assert state["result"] is not None
