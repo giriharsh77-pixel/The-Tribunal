@@ -121,3 +121,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 07D — controlled comparison enhancement
 
 | Turn 07D | Controlled Version 1/Version 2 Research Lab comparison | `tribunal/comparison.py`, `tribunal/ui/research.py`, `tribunal/ui/state.py` | `tests/test_turn07d_comparison.py` plus full offline suite | Implemented and verified offline; descriptive only, with missing provenance and usage explicitly unavailable | No live/browser verification; no statistical inference from one pair |
+
+### Turn 07E — schema integration correction
+
+| Turn 07E | Comparison contract alignment with routed pipeline/audit artifacts | `tribunal/comparison.py`, `tests/test_turn07d_comparison.py` | Actual CLI-routed mock integration regression plus full suite | Implemented; canonical identity/count/order fields and honest missing values verified offline | Live/browser verification outstanding |

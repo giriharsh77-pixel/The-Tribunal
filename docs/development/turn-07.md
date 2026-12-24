@@ -184,3 +184,11 @@ Research Lab exposes a session-scoped Version Comparison view and sanitized JSON
 exports. Synthetic and live records are separated, judicial verdicts are never merged, and
 interpretation remains descriptive. Focused tests passed 3, combined Turn 07C/07D tests
 passed 24, and the full offline suite passed 263. No live/browser verification was performed.
+
+### Turn 07E — comparison contract correction
+
+GPT-5.6 Luna (`openai/gpt-5.6-luna`) inspected genuine routed mock outputs rather than
+relying only on handcrafted fixtures. The comparison engine was corrected to consume
+canonical routing fields and audit metric counts, validate exact seven-role V1/V2 mappings,
+and distinguish unavailable data from zero. Focused tests passed 4, combined 07C/07D/07E
+tests passed 25, and the complete offline suite passed 264.

@@ -85,3 +85,8 @@ Turn 07D adds a descriptive Research Lab Version Comparison view. It is limited 
 same-session, same-mode records, does not combine synthetic and live measurements, and does
 not claim statistical significance or model superiority. Browser/live verification remains
 unperformed.
+
+Turn 07E contract verification corrected comparison field mappings against genuine routed
+mock artifacts and added integration coverage for seven-role assignments, canonical identity
+fields, audit counts, and evidence traces. Offline suite result: **264 passed**. No live or
+browser verification was performed.

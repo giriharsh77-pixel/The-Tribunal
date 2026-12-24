@@ -423,3 +423,10 @@ recorded provenance and audit metrics only. Comparisons must preserve each judge
 identify comparability and missing evidence, separate synthetic from live execution, and
 avoid causal, quality, significance, or generalization claims. Downloaded comparison
 artifacts are sanitized and session-derived; arbitrary filesystem paths are not accepted.
+
+## Turn 07E contract corrections
+
+Cross-version comparison consumes the actual pipeline schema: aggregate identity status,
+requested and verified distinct participant counts, seven-role assignments, advocate order,
+and audit `counts`. Version 1 and Version 2 mappings are structurally validated. Missing
+measurements are not converted to zero, and incomplete evidence is disclosed.

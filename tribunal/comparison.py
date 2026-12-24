@@ -13,6 +13,7 @@ from collections import Counter
 from typing import Any
 
 from .facts import CASE_ID, FACTS
+from .routing import PARTICIPANTS, canonical_model_identity
 
 VERSIONS = ("single_llm", "multi_llm")
 JUDGES = ("kant", "mill", "arendt")
@@ -51,6 +52,16 @@ def _metrics(record: dict) -> dict:
     return {}
 
 
+def _manifest(record: dict) -> dict:
+    raw = _dict(record.get("audit_artifacts")).get("manifest.json")
+    if isinstance(raw, bytes):
+        try:
+            return _dict(json.loads(raw.decode("utf-8")))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+    return _dict(record.get("manifest"))
+
+
 def _trace(record: dict) -> dict:
     trace = record.get("evidence_trace")
     if isinstance(trace, dict):
@@ -70,7 +81,7 @@ def _status(record: dict) -> str:
 
 
 def _identity(routing: dict) -> str:
-    value = routing.get("identity_status") or routing.get("model_identity_status")
+    value = routing.get("identity_aggregate_status") or routing.get("identity_status") or routing.get("model_identity_status")
     return str(value) if value else "insufficient evidence"
 
 
@@ -78,19 +89,20 @@ def _conditions(record: dict) -> dict:
     result = _dict(record.get("result", record))
     routing = _routing(record)
     provenance = _dict(result.get("provenance"))
+    manifest = _manifest(record)
     return {
         "case_id": result.get("case_id"),
         "charge_sheet_id": result.get("charge_sheet_id"),
-        "prompt_version": result.get("prompt_version") or provenance.get("prompt_version"),
-        "participant_profiles": result.get("participant_profiles") or provenance.get("participant_profiles"),
+        "prompt_version": result.get("prompt_version") or routing.get("prompt_version") or provenance.get("prompt_version") or manifest.get("prompt_version"),
+        "participant_profiles": result.get("participant_profiles") or provenance.get("participant_profiles") or manifest.get("profile_hashes"),
         "evidence_configuration": result.get("evidence_configuration") or provenance.get("evidence_configuration"),
         "reviewer_model": routing.get("reviewer_model"),
-        "generation_settings": result.get("generation_settings") or provenance.get("generation_settings"),
-        "advocate_order": result.get("advocate_order") or provenance.get("advocate_order"),
+        "generation_settings": result.get("generation_settings") or provenance.get("generation_settings") or manifest.get("generation_settings"),
+        "advocate_order": result.get("advocate_order_shown_to_judges") or result.get("advocate_order") or manifest.get("advocate_order_shown_to_judges"),
         "execution_mode": _mode(record),
         "validation_policy": result.get("validation_policy") or provenance.get("validation_policy"),
         "review_policy": result.get("review_policy") or provenance.get("review_policy"),
-        "seed": result.get("seed", provenance.get("seed")),
+        "seed": result.get("seed", provenance.get("seed", manifest.get("seed"))),
         "participant_models": routing.get("participant_models"),
         "model_identity": _identity(routing),
     }
@@ -110,6 +122,21 @@ def _comparability(left: dict, right: dict) -> dict:
     if "mock" in modes and len(modes) > 1:
         differences.append("execution_mode")
     identity_missing = a["model_identity"] == "insufficient evidence" or b["model_identity"] == "insufficient evidence"
+    for record, expected in ((left, "single_llm"), (right, "multi_llm")):
+        result = _dict(record.get("result", record))
+        routing = _routing(record)
+        assignments = routing.get("participant_models")
+        canonical = [canonical_model_identity(assignments.get(slot)) for slot in PARTICIPANTS] if isinstance(assignments, dict) else []
+        if result.get("model_routing", {}).get("execution_version") != expected or len(canonical) != len(PARTICIPANTS) or not all(canonical):
+            differences.append("participant_assignments")
+        elif expected == "single_llm" and len(set(canonical)) != 1:
+            differences.append("participant_assignments")
+        elif expected == "multi_llm" and len(set(canonical)) != len(PARTICIPANTS):
+            differences.append("participant_assignments")
+        if _status(record).lower() != "completed":
+            differences.append("trial_status")
+        if _identity(routing) in ("FAILED", "UNVERIFIED"):
+            differences.append("model_identity")
     if differences:
         level = "Not comparable"
     elif missing or identity_missing:
@@ -128,9 +155,11 @@ def _citation_metrics(record: dict) -> dict:
     frequencies = {fid: facts[fid].get("citation_frequency") for fid in FACTS
                    if isinstance(facts.get(fid), dict) and isinstance(facts[fid].get("citation_frequency"), int)}
     cited = [fid for fid, count in frequencies.items() if count > 0]
-    return {"frequency": frequencies, "unique_agreed_facts": len(cited),
+    complete = len(frequencies) == len(FACTS)
+    return {"frequency": frequencies, "unique_agreed_facts": len(cited) if frequencies else None,
             "total_citations": sum(frequencies.values()) if frequencies else None,
-            "evidence_coverage": (len(cited) / len(FACTS)) if frequencies else None}
+            "evidence_coverage": (len(cited) / len(FACTS)) if complete else None,
+            "trace_complete": complete}
 
 
 def _verdicts(record: dict) -> dict:
@@ -147,26 +176,30 @@ def _metric_summary(record: dict) -> dict:
     attempts = metrics.get("validation_attempts", result.get("validation_attempts"))
     reviews = metrics.get("review_attempts", result.get("review_attempts"))
     retries = metrics.get("corrective_retries", result.get("corrective_retries"))
+    routing = _routing(record)
+    counts = _dict(metrics.get("counts"))
     return {
-        "requested_participant_model_count": _routing(record).get("requested_participant_models",
-            _routing(record).get("participant_model_count")),
-        "verified_distinct_model_count": _routing(record).get("distinct_participant_models"),
+        "requested_participant_model_count": routing.get("distinct_requested_participant_models"),
+        "assigned_participant_model_count": len(routing.get("participant_models", {})) if isinstance(routing.get("participant_models"), dict) else None,
+        "verified_distinct_model_count": routing.get("distinct_verified_participant_models"),
         "participant_models": _routing(record).get("participant_models"),
         "verdicts": _verdicts(record),
         "fact_citation_frequency": trace["frequency"],
         "unique_agreed_facts_cited": trace["unique_agreed_facts"],
         "evidence_coverage": trace["evidence_coverage"],
-        "validation_attempts": attempts,
-        "review_attempts": reviews,
-        "corrective_retries": retries,
-        "provider_failures": metrics.get("provider_failures"),
-        "model_calls": metrics.get("model_calls") or metrics.get("total_model_calls"),
+        "validation_attempts": attempts if attempts is not None else counts.get("validation_failures"),
+        "review_attempts": reviews if reviews is not None else counts.get("review_calls"),
+        "corrective_retries": retries if retries is not None else counts.get("retry_calls"),
+        "provider_failures": metrics.get("provider_failures", counts.get("provider_error_calls")),
+        "model_calls": metrics.get("model_calls") or metrics.get("total_model_calls") or counts.get("total_calls"),
         "outbound_http_requests": metrics.get("outbound_http_requests"),
         "execution_duration_ms": metrics.get("duration_ms") or metrics.get("total_duration_ms"),
         "provider_reported_tokens": metrics.get("tokens") if metrics.get("token_source") == "provider" else None,
         "provider_reported_cost": metrics.get("cost") if metrics.get("cost_source") == "provider" else None,
         "context_isolation_status": result.get("context_isolation_status"),
         "model_identity_status": _identity(_routing(record)),
+        "advocate_order": _conditions(record).get("advocate_order"),
+        "evidence_trace_complete": trace["trace_complete"],
     }
 
 

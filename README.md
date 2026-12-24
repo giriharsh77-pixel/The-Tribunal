@@ -364,3 +364,8 @@ It compares only completed same-mode Version 1 and Version 2 records, preserves 
 judicial verdicts, reports missing provenance as unavailable, and exports sanitized JSON,
 CSV, and Markdown summaries. It is descriptive research support, not evidence of model
 quality or causal superiority.
+
+Turn 07E corrected the comparison contract against genuine routed mock artifacts, including
+canonical identity/count/order fields, seven-role assignment validation, and honest missing
+metric behavior. The full offline suite passed 264 tests; live and browser verification were
+not performed.

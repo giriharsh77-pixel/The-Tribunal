@@ -668,8 +668,8 @@ def _render_version_comparison(state) -> None:
     for fact_id in FACTS:
         facts.append({
             "Fact": fact_id,
-            "Version 1": metrics["version_1"]["fact_citation_frequency"].get(fact_id, 0),
-            "Version 2": metrics["version_2"]["fact_citation_frequency"].get(fact_id, 0),
+            "Version 1": metrics["version_1"]["fact_citation_frequency"].get(fact_id, "unavailable"),
+            "Version 2": metrics["version_2"]["fact_citation_frequency"].get(fact_id, "unavailable"),
         })
     st.bar_chart(facts, x="Fact", y=["Version 1", "Version 2"], color=["#739BD0", "#D27B77"])
     st.download_button("Download comparison.json", json.dumps(comparison, indent=2, sort_keys=True),

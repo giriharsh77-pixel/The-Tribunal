@@ -125,3 +125,10 @@ Turn 07D adds deterministic cross-version comparison helpers and a Research Lab 
 Comparison records remain session-scoped, synthetic/live modes are not combined, and
 missing provenance, tokens, costs, and identity verification remain explicitly unavailable.
 The comparison does not merge judicial verdicts or claim statistical significance.
+
+## Turn 07E contract correction
+
+Genuine routed mock artifacts confirmed the pipeline contract. Comparison now uses the
+canonical routing identity/count/order fields and audit metrics, rejects malformed or
+failed mappings, and preserves missing values as unavailable. Offline verification passed
+264 tests; no live or browser verification was performed.

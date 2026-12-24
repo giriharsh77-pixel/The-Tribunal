@@ -676,3 +676,14 @@ view in OpenCode, preserving prior attribution. The view uses actual session res
 audit fields, keeps Version 1/Version 2 and all three judicial verdicts separate, reports
 comparability limitations, and provides sanitized comparison exports. No live calls,
 credentials, historical-run changes, commits, pushes, or deployment were performed.
+
+## Turn 07E contract correction
+
+Independent review compared `tribunal/comparison.py` with genuine routed mock pipeline
+artifacts. The correction now reads canonical `identity_aggregate_status`,
+`distinct_requested_participant_models`, `distinct_verified_participant_models`,
+`advocate_order_shown_to_judges`, and metrics `counts`, while accepting legitimate
+legacy aliases. Version mappings are validated as exactly seven participants: one
+canonical underlying model for Version 1 and seven distinct models for Version 2.
+Missing traces, verdicts, tokens, cost, and identity are unavailable rather than zero
+or verified. GPT-5.6 Luna (`openai/gpt-5.6-luna`) performed this focused correction.
