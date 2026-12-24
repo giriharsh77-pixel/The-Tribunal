@@ -26,3 +26,16 @@ live diagnostics, and deployment were not performed.
 
 The CLI was verified only against mocked HTTP. No live diagnostic, secret access, paid
 request, deployment, commit, or push was performed.
+
+## Turn 08B verification
+
+New diagnostic regressions passed **3 tests**. The complete offline suite passed **267 tests**;
+critical Ruff and `git diff --check` passed. JSON/reasoning controls were verified only with
+mocked HTTP. No live requests or credentials were used.
+
+Next live advocate diagnostic commands, requiring explicit operator authorization:
+
+```sh
+python -m tribunal diagnose --mode advocate --model nvidia/nemotron-3.5-super-vl:free --confirm-live --max-tokens 8192 --json-mode --reasoning off
+python -m tribunal diagnose --mode advocate --model nvidia/nemotron-3.5-super-vl:free --confirm-live --max-tokens 8192 --json-mode
+```

@@ -704,3 +704,10 @@ advocate route, and did not validate connectivity JSON or advocate schema output
 command now checks authorization before provider construction, uses the existing out-of-band
 `("advocate", "jon")` route, performs one protected request, and emits sanitized result
 metadata. GPT-5.6 Luna (`openai/gpt-5.6-luna`) added regression coverage; no live call ran.
+
+## Turn 08B structured-output correction
+
+GPT-5.6 Luna (`openai/gpt-5.6-luna`) added administrator-controlled public-lane JSON mode
+and reasoning settings, strict Jon Snow advocate validation, and safe metadata for malformed
+or truncated JSON. Diagnostic requests remain one-request, fixed-free-model calls with no
+paid fallback. No live diagnostic was executed.

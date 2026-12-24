@@ -134,6 +134,8 @@ class Settings:
     models: Dict[str, str] = field(default_factory=dict)
     reviewer_model: Optional[str] = None
     max_tokens: int = 4096
+    reasoning_enabled: Optional[bool] = None
+    json_mode: bool = False
 
     @classmethod
     def load(cls, secrets, env=None, version=None):
@@ -232,6 +234,14 @@ class Settings:
         elif version is None:
             reviewer_model = None
 
+        def flag(name, default=None):
+            raw = get(name, "")
+            if raw == "":
+                return default
+            if raw.lower() not in ("true", "false"):
+                raise PublicError("Configuration required", f"Set public {name} to true or false.")
+            return raw.lower() == "true"
+
         limits = ExecutionLimits(max_model_calls=number("MAX_CALLS", 24, MIN_STANDARD_MODEL_CALLS, 60),
                                  max_retries=number("MAX_RETRIES", 2, 0, 5),
                                  request_timeout_seconds=number("REQUEST_TIMEOUT_SECONDS", 60, 1, 120),
@@ -240,7 +250,9 @@ class Settings:
         return cls(model, key, limits, number("COOLDOWN_SECONDS", 300, 1, 86400),
                    version=resolved_version, models=models,
                    reviewer_model=reviewer_model,
-                   max_tokens=number("MAX_TOKENS", 4096, 1, 16384))
+                   max_tokens=number("MAX_TOKENS", 4096, 1, 16384),
+                   reasoning_enabled=flag("REASONING_ENABLED"),
+                   json_mode=bool(flag("JSON_MODE", False)))
 
     def assignment(self, version=None):
         """The shared model-assignment contract for this configuration."""
@@ -493,6 +505,8 @@ class PublicClient:
         self.model = self.approved_model
         self.model_selection = "free_router" if self.model == "openrouter/free" else "fixed_free"
         self.max_tokens = settings.max_tokens
+        self.reasoning_enabled = settings.reasoning_enabled
+        self.json_mode = settings.json_mode
 
     @property
     def used(self) -> int:
@@ -516,6 +530,10 @@ class PublicClient:
                    "max_tokens": self.max_tokens,
                    "provider": {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0,
                                                                         "request": 0}}}
+        if self.json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        if self.reasoning_enabled is not None:
+            payload["reasoning"] = {"enabled": self.reasoning_enabled}
         _notify_request(payload)
         connection = HTTPSConnection(HOST, timeout=min(cfg.limits.request_timeout_seconds,
                                                        max(0.01, self.deadline - time.monotonic())))
@@ -553,7 +571,19 @@ class PublicClient:
             raw = response.read(1_048_577)
             if len(raw) > 1_048_576:
                 raise ValueError("oversize")
-            data = json.loads(raw)
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise PublicError("Invalid completion", "Provider returned invalid JSON.",
+                                  "invalid_response_json", diagnostics={
+                                      "http_status": response.status,
+                                      "requested_model": self.model,
+                                      "output_character_count": len(raw),
+                                      "json_parser_error_type": type(exc).__name__,
+                                      "json_parser_error_position": exc.pos,
+                                      "ends_with_closing_brace": raw.rstrip().endswith(b"}"),
+                                      "content_exists": bool(raw),
+                                  }) from None
             if isinstance(data.get("error"), dict):
                 raise PublicError("Provider error", "Provider returned an error object; details redacted.",
                                   "provider_error", diagnostics={"content_exists": False,
@@ -565,10 +595,22 @@ class PublicClient:
             choice = choices[0]
             finish_reason = choice.get("finish_reason")
             content = choice.get("message", {}).get("content")
+            usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+            response_meta = {
+                "http_status": response.status,
+                "requested_model": self.model,
+                "responding_model": data.get("model") if isinstance(data.get("model"), str) else None,
+                "finish_reason": finish_reason,
+                "output_character_count": len(content) if isinstance(content, str) else 0,
+                "completion_tokens": usage.get("completion_tokens"),
+                "reasoning_tokens": usage.get("reasoning_tokens"),
+                "content_exists": bool(content) if isinstance(content, str) else False,
+                "provider_token_exhaustion": finish_reason in ("length", "max_tokens"),
+            }
             if not isinstance(content, str) or not content.strip():
                 raise PublicError("Invalid completion", "Provider returned no usable model content.",
                                   "token_limit_exhaustion" if finish_reason in ("length", "max_tokens") else "missing_model_content",
-                                  diagnostics={"content_exists": False, "finish_reason": finish_reason})
+                                  diagnostics=response_meta)
             if time.monotonic() >= self.deadline:
                 raise PublicError("Temporarily unavailable", "Public trial deadline reached.")
             actual = data.get("model")

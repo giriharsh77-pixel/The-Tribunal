@@ -153,6 +153,9 @@ def main(argv=None) -> int:
     d.add_argument("--mode", choices=("connectivity", "advocate"), default="connectivity")
     d.add_argument("--model", default=None, help="fixed administrator-approved vendor/model:free")
     d.add_argument("--confirm-live", action="store_true", help="explicitly authorize one live request")
+    d.add_argument("--max-tokens", type=int, default=None)
+    d.add_argument("--json-mode", action="store_true")
+    d.add_argument("--reasoning", choices=("on", "off"), default=None)
 
     for name, hlp in (("stability", "repeat the judges on a saved run"),
                       ("order", "shuffle advocate order on a saved run"),
@@ -187,6 +190,14 @@ def main(argv=None) -> int:
                 return 2
             if args.model is not None:
                 os.environ["TRIBUNAL_PUBLIC_SINGLE_MODEL"] = args.model
+            if args.max_tokens is not None:
+                os.environ["TRIBUNAL_PUBLIC_MAX_TOKENS"] = str(args.max_tokens)
+            if args.json_mode:
+                os.environ["TRIBUNAL_PUBLIC_JSON_MODE"] = "true"
+            if args.reasoning is not None:
+                os.environ["TRIBUNAL_PUBLIC_REASONING_ENABLED"] = (
+                    "true" if args.reasoning == "on" else "false"
+                )
             settings = public_free.Settings.load({}, version="single_llm")
             with public_free.public_trial({}, confirmed=True, version="single_llm") as client:
                 started = time.monotonic()
@@ -203,13 +214,14 @@ def main(argv=None) -> int:
                     schema_errors = []
                     if args.mode == "advocate":
                         from .validate import validate_advocate
-                        schema_errors, _ = validate_advocate(parsed)
-                    payload = {"status": "ok", "requested_model": settings.model,
+                        schema_errors, _ = validate_advocate(parsed, key="jon", strict=True)
+                    schema_failed = bool(schema_errors) if args.mode == "advocate" else False
+                    payload = {"status": "failed" if schema_failed else "ok", "requested_model": settings.model,
                                "content_exists": bool(raw), "json_valid": True,
                                "schema_valid": not schema_errors if args.mode == "advocate" else None,
                                "schema_errors": schema_errors if args.mode == "advocate" else [],
                                "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
-                               "failure_category": None}
+                               "failure_category": "validation_rejection" if schema_failed else None}
                 except LLMError as exc:
                     payload = {"status": "failed", "requested_model": settings.model,
                                "content_exists": False, "response_duration_ms": round((time.monotonic() - started) * 1000, 3),

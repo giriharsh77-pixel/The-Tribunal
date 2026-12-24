@@ -18,3 +18,12 @@ adding routing metadata to prompts. Connectivity now validates JSON; advocate mo
 the strict existing advocate schema; malformed output is handled safely. New tests verify
 explicit authorization, one mocked request, routing, schema validity, and credential
 redaction.
+
+## Turn 08B continuation
+
+The diagnostic CLI correction was extended to structured JSON and reasoning controls.
+Connectivity and advocate diagnostics now validate JSON, and advocate output uses
+`validate_advocate(parsed, key="jon", strict=True)`. Safe parser position, closing-brace,
+finish, token, and output-length metadata is retained without provider bodies or reasoning.
+The strict positive fixture includes tone, all required profile admissions, and six open
+questions.

@@ -31,9 +31,22 @@ class DiagnosticConnection:
         return None
 
     def read(self, size):
+        output = {
+            "position": "NOT JUSTIFIED",
+            "argument": [{"point": x, "facts": [f"F{i}"]} for i, x in enumerate(("A", "B", "C"), 1)],
+            "strongest_against": {"statement": "A", "answer": "B"},
+            "doubt": "none", "closing": "This is a concise closing statement.",
+            "tone": "measured",
+            "admissions": [{"id": key, "admission": key, "basis": "role_profile_instruction", "facts": []}
+                           for key in ("unarmed", "deceived_trust", "no_public_process",
+                                       "tyrion_influence", "possible_turmoil")],
+            "open_questions": [{"name": name, "response": "unknown", "facts": ["F1"]}
+                               for name in ("Urgency", "Necessity", "Authority", "Motive",
+                                            "Proportion", "Responsibility")],
+        }
         return json.dumps({
             "choices": [{
-                "message": {"content": '{"position":"NOT JUSTIFIED","argument":[{"point":"A","facts":["F1"]},{"point":"B","facts":["F2"]},{"point":"C","facts":["F3"]}],"strongest_against":{"statement":"A","answer":"B"},"doubt":"none","closing":"This is a concise closing statement."}'},
+                "message": {"content": json.dumps(output)},
                 "finish_reason": "stop",
             }],
             "model": self.payload["model"],

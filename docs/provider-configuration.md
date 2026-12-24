@@ -254,3 +254,16 @@ fallback or routing.
 The diagnostic command requires `--confirm-live` before loading public configuration or
 constructing a client. It accepts only the fixed free model configured for the public lane;
 there is no paid fallback or automatic routing.
+
+## Turn 08B structured output and reasoning
+
+Optional public-lane settings:
+
+- `TRIBUNAL_PUBLIC_JSON_MODE=true` requests OpenRouter `response_format: {"type":"json_object"}`.
+- `TRIBUNAL_PUBLIC_REASONING_ENABLED=false` explicitly disables reasoning for compatible
+  models; unset omits the reasoning parameter. `true` explicitly enables it.
+
+These parameters are sent only when configured, preserving compatibility for models that do
+not support them. They do not expose reasoning content or weaken schema validation.
+Diagnostic overrides are available with `--json-mode`, `--reasoning on|off`, and
+`--max-tokens N`.

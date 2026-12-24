@@ -145,3 +145,9 @@ response establishes a more specific cause.
 The diagnostic CLI now handles command-specific arguments correctly, routes through the
 existing public-free boundary with an explicit Jon Snow advocate route, validates returned
 JSON and advocate schema, and reports safe failure metadata. New diagnostics tests pass.
+
+## Turn 08B status
+
+Public diagnostics now support bounded JSON mode and optional reasoning enable/disable
+settings, preserve safe parser/finish/usage metadata, and enforce the full-profile strict
+advocate schema. Defaults remain unchanged when settings are unset.
