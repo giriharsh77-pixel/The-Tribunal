@@ -235,7 +235,7 @@ class Settings:
             reviewer_model = None
 
         def flag(name, default=None):
-            raw = get(name, "")
+            raw = get("TRIBUNAL_PUBLIC_" + name, "")
             if raw == "":
                 return default
             if raw.lower() not in ("true", "false"):

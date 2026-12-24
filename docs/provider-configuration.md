@@ -267,3 +267,7 @@ These parameters are sent only when configured, preserving compatibility for mod
 not support them. They do not expose reasoning content or weaken schema validation.
 Diagnostic overrides are available with `--json-mode`, `--reasoning on|off`, and
 `--max-tokens N`.
+
+Turn 08C correction: `TRIBUNAL_PUBLIC_REASONING_ENABLED` and `TRIBUNAL_PUBLIC_JSON_MODE`
+are resolved with their full prefixed names from environment or Streamlit Secrets. The
+serialized request is inspected by regression tests; unprefixed variables are not required.

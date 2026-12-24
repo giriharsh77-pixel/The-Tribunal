@@ -151,3 +151,10 @@ JSON and advocate schema, and reports safe failure metadata. New diagnostics tes
 Public diagnostics now support bounded JSON mode and optional reasoning enable/disable
 settings, preserve safe parser/finish/usage metadata, and enforce the full-profile strict
 advocate schema. Defaults remain unchanged when settings are unset.
+
+## Turn 08C status
+
+Structured JSON mode and reasoning settings now resolve only through the `TRIBUNAL_PUBLIC_`
+prefix, and serialized payload tests verify the actual OpenRouter request. Advocate prompts
+now state complete cardinality and field contracts; strict Jon validation remains mandatory.
+The three live diagnostic outcomes remain accurately classified without fabricated content.

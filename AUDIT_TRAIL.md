@@ -711,3 +711,12 @@ GPT-5.6 Luna (`openai/gpt-5.6-luna`) added administrator-controlled public-lane 
 and reasoning settings, strict Jon Snow advocate validation, and safe metadata for malformed
 or truncated JSON. Diagnostic requests remain one-request, fixed-free-model calls with no
 paid fallback. No live diagnostic was executed.
+
+## Turn 08C structured-output reliability
+
+Three genuine Nemotron diagnostics are recorded: 4096 tokens exhausted with no content;
+8192 tokens produced content but invalid JSON; and 8192 tokens with reasoning disabled and
+JSON mode enabled produced valid JSON rejected for missing argument, strongest_against,
+doubt, and closing. Turn 08C corrected prefixed setting resolution, strengthened the
+advocate/judge output contracts, and retained strict application validation. GPT-5.6 Luna
+(`openai/gpt-5.6-luna`) performed the correction; no new live call was made.

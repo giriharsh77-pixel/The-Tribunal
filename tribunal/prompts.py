@@ -12,7 +12,7 @@ from .facts import render_charge_sheet
 from .profiles import ADMISSION_CONCESSIONS
 from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-07a-v1"
+PROMPT_VERSION = "turn-08c-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -113,7 +113,20 @@ OUTPUT SCHEMA:
 
 
 def advocate_user() -> str:
-    return render_charge_sheet() + "\n\nWrite your argument now as JSON."
+    return render_charge_sheet() + f"""
+
+FINAL OUTPUT CONTRACT — return exactly one complete JSON object and nothing else.
+Use these exact top-level field names, with no wrapper, aliases, markdown or commentary:
+position, argument, strongest_against, doubt, closing, tone, admissions, open_questions.
+The argument must contain exactly three objects, each with a non-empty point and facts
+list. strongest_against must contain statement and answer. Include explicit doubt and a
+closing of at most 120 words. Include every mandatory admission ID exactly once and all
+six agreed open questions exactly once. Do not omit fields or invent defaults.
+
+Use this complete structural shape (values must be your own case analysis):
+{ADVOCATE_SCHEMA}
+
+Now return only the complete JSON object."""
 
 
 def judge_system(key: str, p: Dict, variant: str = "full") -> str:
@@ -207,7 +220,10 @@ def judge_user(advocate_blocks: List[str]) -> str:
         render_charge_sheet()
         + "\n\nTHE FOUR ADVOCATE ARGUMENTS (each written independently):\n\n"
         + "\n\n".join(advocate_blocks)
-        + "\n\nGive your ruling now as JSON."
+        + "\n\nReturn exactly one JSON object with the exact fields in the assigned judge "
+        "schema; no wrapper, markdown or commentary. Include verdict, main_principle, "
+        "at least two fact-citing reasons, strongest_objection, doubt, questions when "
+        "this variant requires them, and limits_application. Return the complete object now."
     )
 
 

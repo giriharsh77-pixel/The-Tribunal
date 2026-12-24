@@ -216,12 +216,25 @@ def main(argv=None) -> int:
                         from .validate import validate_advocate
                         schema_errors, _ = validate_advocate(parsed, key="jon", strict=True)
                     schema_failed = bool(schema_errors) if args.mode == "advocate" else False
+                    expected_fields = [
+                        "position", "argument", "strongest_against", "doubt",
+                        "closing", "tone", "admissions", "open_questions",
+                    ]
+                    returned_fields = sorted(str(k)[:80] for k in parsed) if isinstance(parsed, dict) else []
+                    schema_metadata = {
+                        "returned_fields": returned_fields,
+                        "expected_fields": expected_fields,
+                        "missing_fields": sorted(set(expected_fields) - set(returned_fields)),
+                        "unexpected_fields": sorted(set(returned_fields) - set(expected_fields)),
+                        "output_character_count": len(raw),
+                    }
                     payload = {"status": "failed" if schema_failed else "ok", "requested_model": settings.model,
                                "content_exists": bool(raw), "json_valid": True,
                                "schema_valid": not schema_errors if args.mode == "advocate" else None,
                                "schema_errors": schema_errors if args.mode == "advocate" else [],
                                "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
-                               "failure_category": "validation_rejection" if schema_failed else None}
+                               "failure_category": "validation_rejection" if schema_failed else None,
+                               "diagnostics": schema_metadata}
                 except LLMError as exc:
                     payload = {"status": "failed", "requested_model": settings.model,
                                "content_exists": False, "response_duration_ms": round((time.monotonic() - started) * 1000, 3),

@@ -373,3 +373,7 @@ not performed.
 Turn 08A adds sanitized provider-failure diagnostics and configurable public-free limits.
 Provider failures retain their category in attempts and failed audit manifests; no live
 provider verification was performed during this turn.
+
+Turn 08C records three genuine structured-output diagnostics and strengthens JSON/reasoning
+controls and prompt contracts. Valid JSON that lacks mandatory Tribunal fields remains a
+validation rejection; no fields are fabricated.
