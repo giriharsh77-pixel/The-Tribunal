@@ -15,11 +15,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from .. import research_sources
+from ..comparison import JUDGES as JUDGE_KEYS, build_comparison, comparison_csv, comparison_report
 from ..evals import fact_discipline, persona_fidelity
 from ..experiments import ablation, order_effect, stability
 from ..llm import MockClient, sanitize_error_text
 from ..pipeline import run_case
 from ..profiles import ADVOCATES, JUDGES
+from ..facts import FACTS
 from . import components
 from .components import empty_state, esc
 
@@ -443,6 +445,7 @@ def render_research() -> None:
     )
 
     state = st.session_state
+    _render_version_comparison(state)
     sources = research_sources.approved_sources()
     by_id = {str(source.get("id")): source for source in sources if isinstance(source, dict)}
     if by_id:
@@ -595,3 +598,83 @@ def render_research() -> None:
             "experiment and evaluation artifacts. Opening this page makes no model calls and "
             "no expensive experiment is started automatically.",
         )
+
+
+def _render_version_comparison(state) -> None:
+    """Render a session-scoped comparison without filesystem or model access."""
+    st.subheader("Version Comparison")
+    st.caption(
+        "Controlled descriptive comparison of completed Version 1 and Version 2 "
+        "trials. Synthetic and live records are never combined."
+    )
+    snapshots = state.get("result_history") or []
+    by_version = {}
+    for snapshot in snapshots:
+        if not isinstance(snapshot, dict):
+            continue
+        version = snapshot.get("execution_version")
+        if version in ("single_llm", "multi_llm") and snapshot.get("result"):
+            by_version[version] = snapshot
+    for version, snapshot in (state.get("version_results") or {}).items():
+        if version in ("single_llm", "multi_llm") and snapshot.get("result"):
+            by_version.setdefault(version, snapshot)
+    if set(by_version) != {"single_llm", "multi_llm"}:
+        st.info("Complete both Version 1 and Version 2 in this session to enable comparison.")
+        return
+    left, right = by_version["single_llm"], by_version["multi_llm"]
+    left_mode = left.get("result_mode")
+    right_mode = right.get("result_mode")
+    if left_mode != right_mode:
+        st.warning("Synthetic and live trials cannot be compared together. Run both in the same mode.")
+        return
+    comparison = build_comparison(left, right)
+    status = comparison["comparability"]["status"]
+    st.markdown(f"**Comparability:** {status}")
+    missing = comparison["comparability"].get("missing", [])
+    differences = comparison["comparability"].get("differences", [])
+    if missing:
+        st.caption("Missing provenance: " + ", ".join(missing))
+    if differences:
+        st.caption("Different conditions: " + ", ".join(differences))
+    if status not in ("Comparable", "Partially comparable"):
+        st.warning("This comparison is descriptive only and should not be interpreted as a controlled result.")
+
+    metrics = comparison["metrics"]
+    cols = st.columns(2)
+    for col, version, label in zip(cols, ("version_1", "version_2"), ("Version 1", "Version 2")):
+        with col:
+            st.markdown(f"**{label}** · trial `{comparison['trial_ids'].get(version) or 'unavailable'}`")
+            st.json({
+                "requested participant models": metrics[version].get("requested_participant_model_count"),
+                "verified distinct models": metrics[version].get("verified_distinct_model_count"),
+                "unique agreed facts": metrics[version].get("unique_agreed_facts_cited"),
+                "evidence coverage": metrics[version].get("evidence_coverage"),
+                "model identity": metrics[version].get("model_identity_status"),
+            })
+
+    verdict_rows = []
+    for judge in JUDGE_KEYS:
+        change = comparison["verdict_changes"][judge]
+        verdict_rows.append({
+            "Judge": JUDGE_NAMES.get(judge, judge),
+            "Version 1": change["version_1"] or "unavailable",
+            "Version 2": change["version_2"] or "unavailable",
+            "Changed": "Yes" if change["changed"] else "No / unavailable",
+        })
+    st.markdown("**Judicial verdicts (kept separate)**")
+    st.dataframe(verdict_rows, hide_index=True, use_container_width=True)
+
+    facts = []
+    for fact_id in FACTS:
+        facts.append({
+            "Fact": fact_id,
+            "Version 1": metrics["version_1"]["fact_citation_frequency"].get(fact_id, 0),
+            "Version 2": metrics["version_2"]["fact_citation_frequency"].get(fact_id, 0),
+        })
+    st.bar_chart(facts, x="Fact", y=["Version 1", "Version 2"], color=["#739BD0", "#D27B77"])
+    st.download_button("Download comparison.json", json.dumps(comparison, indent=2, sort_keys=True),
+                       "comparison.json", "application/json", key="download_comparison_json")
+    st.download_button("Download comparison.csv", comparison_csv(comparison),
+                       "comparison.csv", "text/csv", key="download_comparison_csv")
+    st.download_button("Download comparison_report.md", comparison_report(comparison),
+                       "comparison_report.md", "text/markdown", key="download_comparison_report")

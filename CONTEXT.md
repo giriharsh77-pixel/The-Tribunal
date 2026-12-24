@@ -118,3 +118,10 @@ aware review gates; three judge verdicts stay separate and are never merged.
 ## Turn 07C final verification
 
 The dual-version Streamlit UI preserves independent same-session results and audit bundles. Nemotron 3.5 Super VL (free) initiated Turn 07C; GPT-5.6 Luna continued it in OpenCode. The targeted UI module passed 21 tests and the full offline suite passed 260 tests twice. Browser/live execution was not verified.
+
+## Turn 07D status
+
+Turn 07D adds deterministic cross-version comparison helpers and a Research Lab view.
+Comparison records remain session-scoped, synthetic/live modes are not combined, and
+missing provenance, tokens, costs, and identity verification remain explicitly unavailable.
+The comparison does not merge judicial verdicts or claim statistical significance.

@@ -117,3 +117,7 @@ assignment differs.
 ### Turn 07C verification
 
 The interactive dual-version selector, same-session result preservation, scoped test isolation, and readiness labeling are covered by `tests/test_turn07c_ui_version_selector.py` (21 passed). The complete offline suite passed 260 tests in two runs. Browser/live-provider verification remains unperformed.
+
+### Turn 07D — controlled comparison enhancement
+
+| Turn 07D | Controlled Version 1/Version 2 Research Lab comparison | `tribunal/comparison.py`, `tribunal/ui/research.py`, `tribunal/ui/state.py` | `tests/test_turn07d_comparison.py` plus full offline suite | Implemented and verified offline; descriptive only, with missing provenance and usage explicitly unavailable | No live/browser verification; no statistical inference from one pair |

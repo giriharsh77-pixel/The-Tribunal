@@ -358,3 +358,9 @@ external access control and provider-side spending limits.
 This project acknowledges the official course asset pack, Plaksha University course context,
 the creators of *Game of Thrones*, and the open-source Python, Streamlit, Plotly, pytest and Ruff
 projects used by the implementation.
+
+Turn 07D adds a controlled, session-scoped Version Comparison view in Research Lab.
+It compares only completed same-mode Version 1 and Version 2 records, preserves separate
+judicial verdicts, reports missing provenance as unavailable, and exports sanitized JSON,
+CSV, and Markdown summaries. It is descriptive research support, not evidence of model
+quality or causal superiority.

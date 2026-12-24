@@ -174,3 +174,13 @@ credentials introduced; `runs/` unchanged.
 ### Turn 07C continuation
 
 Nemotron 3.5 Super VL (free) initiated Turn 07C. GPT-5.6 Luna continued the existing implementation in OpenCode. The Streamlit UI preserves Version 1 and Version 2 results independently in one session, including audit bundles, while version selection itself performs no calls. Test isolation was corrected at the imported `tribunal.ui.dossier.server_secrets` lookup. Offline verification recorded 21 targeted tests and 260 tests in each of two complete suite runs. Browser/live-provider verification was not performed.
+
+### Turn 07D — controlled comparison
+
+GPT-5.6 Luna (`openai/gpt-5.6-luna`) continued the Tribunal implementation in OpenCode.
+A pure comparison module now derives comparability, verdict changes, evidence frequencies,
+model assignments, execution and audit metrics without fabricating unavailable values.
+Research Lab exposes a session-scoped Version Comparison view and sanitized JSON/CSV/Markdown
+exports. Synthetic and live records are separated, judicial verdicts are never merged, and
+interpretation remains descriptive. Focused tests passed 3, combined Turn 07C/07D tests
+passed 24, and the full offline suite passed 263. No live/browser verification was performed.

@@ -63,6 +63,7 @@ _DEFAULTS = {
     "trial_finished_at": None,
     "_selected_execution_version": None,
     "version_results": {},
+    "result_history": [],
     "version_selected_at": None,
     "_view_version": None,
 }
@@ -119,7 +120,8 @@ def set_version_result(version: Optional[str], result: Optional[dict]) -> None:
     if result is None:
         version_results.pop(version, None)
     else:
-        version_results[version] = {
+        snapshot = {
+            "execution_version": version,
             "result": result,
             "result_mode": state.get("result_mode"),
             "trial_id": state.get("trial_id"),
@@ -129,6 +131,11 @@ def set_version_result(version: Optional[str], result: Optional[dict]) -> None:
             "trial_started_at": state.get("trial_started_at"),
             "trial_finished_at": state.get("trial_finished_at"),
         }
+        version_results[version] = snapshot
+        history = [item for item in (state.get("result_history") or [])
+                   if not (isinstance(item, dict) and item.get("trial_id") == snapshot.get("trial_id"))]
+        history.append(snapshot)
+        state["result_history"] = history[-8:]
     state["version_results"] = version_results
 
 

@@ -80,3 +80,8 @@ while semantic truth and persona fidelity require independent human review.
 No commit, push or deployment was performed during documentation preparation. Before submission,
 review `git diff --check`, inspect the staged file list, confirm no credentials or generated
 `runs/` artifacts are staged, and run the offline suite again.
+
+Turn 07D adds a descriptive Research Lab Version Comparison view. It is limited to completed
+same-session, same-mode records, does not combine synthetic and live measurements, and does
+not claim statistical significance or model superiority. Browser/live verification remains
+unperformed.

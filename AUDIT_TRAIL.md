@@ -668,3 +668,11 @@ independence between models. Provider availability is not claimed without a live
 ## Turn 07C verification note
 
 Turn 07C UI work was initiated by Nemotron 3.5 Super VL (free) and continued by GPT-5.6 Luna in OpenCode. Version-specific results and audit bundles are preserved in-session without calls on selection; quota and cooldown protections remain active. Offline evidence: 21 targeted tests and two complete runs of 260 tests. Browser and live-provider verification remain outstanding.
+
+## Turn 07D audit note
+
+GPT-5.6 Luna (`openai/gpt-5.6-luna`) implemented the controlled cross-version research
+view in OpenCode, preserving prior attribution. The view uses actual session result and
+audit fields, keeps Version 1/Version 2 and all three judicial verdicts separate, reports
+comparability limitations, and provides sanitized comparison exports. No live calls,
+credentials, historical-run changes, commits, pushes, or deployment were performed.

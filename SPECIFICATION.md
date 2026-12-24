@@ -415,3 +415,11 @@ selection (Turn 07C) remain unverified offline.
 ## Turn 07C verification status
 
 The interactive version selector is implemented with independent in-session result and audit-bundle preservation. Offline verification passed 21 targeted tests and 260 tests in each of two full runs. Live provider and browser verification remain outside the evidence.
+
+## Turn 07D — controlled cross-version research dashboard
+
+The Research Lab may compare completed Version 1 and Version 2 session records using
+recorded provenance and audit metrics only. Comparisons must preserve each judge's verdict,
+identify comparability and missing evidence, separate synthetic from live execution, and
+avoid causal, quality, significance, or generalization claims. Downloaded comparison
+artifacts are sanitized and session-derived; arbitrary filesystem paths are not accepted.
