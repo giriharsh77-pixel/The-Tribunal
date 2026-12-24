@@ -144,19 +144,47 @@ provider. It requires the server-side `OPENROUTER_API_KEY` (reused from the priv
 OpenRouter lane) and never inherits `GEMINI_API_KEY`, generic OpenAI credentials,
 `TRIBUNAL_BASE_URL` or private operator settings.
 
+Two execution versions share the lane; everything else (case facts, profiles, prompts,
+evidence rules, validation, review, output formats) is identical. Only the participant model
+assignment differs:
+
+* **Version 1 (`single_llm`):** one explicitly configured fixed `vendor/model:free` identifier
+  (`TRIBUNAL_PUBLIC_SINGLE_MODEL`) plays all seven participants.
+* **Version 2 (`multi_llm`):** seven explicitly configured, distinct, fixed
+  `vendor/model:free` identifiers, one per participant
+  (`TRIBUNAL_PUBLIC_MODEL_JON/TYRION/DAENERYS/GREY_WORM/KANT/MILL/ARENDT`).
+
+The auxiliary reviewer model (`TRIBUNAL_PUBLIC_REVIEWER_MODEL`) is explicit, fixed and
+identical in both versions; it may reuse a participant model but is never an eighth
+participant.
+
 Configuration keys (all server-side, via environment or Streamlit Secrets):
 
 | Key | Purpose | Default |
 |---|---|---|
 | `TRIBUNAL_PUBLIC_FREE_ENABLED` | Enables the public free lane (`true` required) | unset (disabled) |
-| `TRIBUNAL_PUBLIC_FREE_MODEL` | `openrouter/free` or an administrator-approved `vendor/model:free` ID | `openrouter/free` |
+| `TRIBUNAL_PUBLIC_SINGLE_MODEL` | Version 1: one fixed `vendor/model:free` for all seven participants | unset (required for `single_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_JON` | Version 2: Jon Snow's fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_TYRION` | Version 2: Tyrion Lannister's fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_DAENERYS` | Version 2: Daenerys Targaryen's fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_GREY_WORM` | Version 2: Grey Worm's fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_KANT` | Version 2: Judge A (Kant)'s fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_MILL` | Version 2: Judge B (Mill)'s fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_MODEL_ARENDT` | Version 2: Judge C (Arendt)'s fixed `vendor/model:free` | unset (required for `multi_llm`) |
+| `TRIBUNAL_PUBLIC_REVIEWER_MODEL` | Reviewer model, explicit and identical in both versions | unset (required for both versions) |
 | `TRIBUNAL_PUBLIC_MAX_CALLS` | Per-trial model-call budget (bounded to 14–60) | `24` |
 | `TRIBUNAL_PUBLIC_MAX_RETRIES` | Bounded corrective retries (0–5) | `2` |
 | `TRIBUNAL_PUBLIC_COOLDOWN_SECONDS` | Per-session cooldown after a trial (1–86400) | `300` |
 
 Rejections at the configuration boundary: the enable flag must be `true`; the key must be
-present; the model must be `openrouter/free` or match `vendor/model:free`; any conflicting
-`TRIBUNAL_BASE_URL` is rejected; limit values must be integers within range.
+present; each configured model must match `vendor/model:free` (never `openrouter/free`, an
+automatic router such as `auto`/`default`/`latest`/`*`, a wildcard, a paid model identifier, a
+placeholder, or a malformed identifier); any conflicting `TRIBUNAL_BASE_URL` is rejected; limit
+values must be integers within range. Duplicate underlying model identities (including
+canonically-equivalent spellings such as `:free` variants or documented aliases) are rejected
+in Version 2. Missing participant assignments or a missing reviewer model are rejected. An
+incomplete Version 2 never disables a correctly configured Version 1, and vice versa. No live
+free-model availability is invented; examples use placeholders only.
 
 Rejections at the outbound request boundary: the request goes only to
 `https://openrouter.ai/api/v1/chat/completions` (host `openrouter.ai`, path
@@ -170,19 +198,28 @@ server-side backoff from the `Retry-After` header (sanitized seconds) without co
 another attempt.
 
 Quota behavior (in-memory, process-local; resets on restart and is not shared across
-instances): one concurrent public trial per process, a shared 15 outbound HTTP requests per
-60-second window across all concurrent agents, a per-session cooldown after each trial, a
-per-trial call budget, a 300-second maximum trial duration, and bounded corrective retries.
-Remaining provider quota is unknown unless the deployment exposes a reliable lookup.
+instances): one concurrent public trial per process, one shared trial lease serving all seven
+participant clients plus the reviewer client (quota is never multiplied by seven or eight), a
+shared 15 outbound HTTP requests per 60-second window, a per-session cooldown after each trial,
+a per-trial call budget, a 300-second maximum trial duration, and bounded corrective retries.
+`quota.reserve` is atomic under a lock; leases are released on success, failure, timeout,
+validation exhaustion and exception. Remaining provider quota is unknown unless the deployment
+exposes a reliable lookup.
 
 Readiness statuses: `Ready`, `Configuration required`, `Temporarily unavailable`,
-`Quota exhausted`, `Trial already running` and `Confirmation required`. Readiness is checked
-when controls render and again immediately before execution.
+`Quota exhausted`, `Trial already running`, `Confirmation required`, plus identity-based
+states (`identity mismatch`, `identity unverified`). Readiness is version-aware
+(`single_llm` and `multi_llm` assessed independently), makes zero network calls, is checked
+when controls render and again immediately before execution, and never falsely claims provider
+availability.
 
-Requested model vs responding model: call-log records store `requested_model`, the
-client-selected model (`model_selection`: `free_router` or `fixed_free`) and the
-provider-reported `responding_model` when the response contains one; invalid or suspicious
-model strings are redacted and omitted.
+Model identity verification: call-log records store `requested_model`, the client-selected
+model (`model_selection`: `free_router` or `fixed_free`) and the provider-reported
+`responding_model` when the response contains one; invalid or suspicious model strings are
+redacted and omitted. Requested vs responding identity is canonicalized per call and aggregated
+as `VERIFIED`, `UNVERIFIED`, `FAILED` or `NOT_APPLICABLE`; a missing responding model never
+produces `VERIFIED`, mock/curated clients report `NOT_APPLICABLE`, and reviewer identity is
+tracked separately.
 
 ## 7. Unsupported parameters and sanitized failures
 

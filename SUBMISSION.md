@@ -38,11 +38,14 @@ python -m streamlit run streamlit_app.py
 ```
 
 Verified offline result (Turn 07A): **191 passed in 56.00s**, with critical Ruff checks
-passing. The Turn 06C submission snapshot was **167 passed in 72.86s**. Both are offline
-evidence only; no live provider call was made.
+passing. Turn 07B adds public free-only dual-version execution: **239 passed in 60.46s**
+(191 baseline + 48 Turn 07B regressions), with mock CLI smoke for both versions,
+shared-quota protection and identity verification. Turn 06C submission snapshot was
+**167 passed in 72.86s**. All are offline evidence only; no live provider call was made.
 
 ## Verification documents
 
+- [Turn 07B verification](docs/verification/turn-07b.md)
 - [Turn 07A verification](docs/verification/turn-07a.md)
 - [Turn 07 development record](docs/development/turn-07.md)
 - [Turn 06C verification](docs/verification/turn-06c.md)

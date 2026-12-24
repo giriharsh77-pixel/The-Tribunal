@@ -362,3 +362,52 @@ Current status: **Implemented and verified offline in Turn 07A** (191 passing te
 smoke for both versions, equal prompt hashes across versions, no live calls). Streamlit UI
 selection of the version, cross-version research comparison and final deployment are later
 phases; live provider identity and billing behavior remain unverified.
+
+## Turn 07B — Public free-only dual-version execution
+
+Run both execution versions through the server-side public OpenRouter free-only lane behind
+one shared trial, without hardcoding live free-model identifiers or claiming provider
+availability.
+
+Accept criteria:
+- One public lane serves both versions; Version 1 reads `TRIBUNAL_PUBLIC_SINGLE_MODEL` (one
+  fixed `vendor/model:free` for all seven participants) and Version 2 reads
+  `TRIBUNAL_PUBLIC_MODEL_JON/TYRION/DAENERYS/GREY_WORM/KANT/MILL/ARENDT` (seven distinct
+  fixed `vendor/model:free` identifiers). `TRIBUNAL_PUBLIC_REVIEWER_MODEL` is explicit, fixed
+  and identical across versions; it may reuse a participant model but is never an eighth
+  participant.
+- Rejected configuration: `openrouter/free`, automatic routing selectors, wildcards, paid
+  model identifiers, placeholders, malformed identifiers, arbitrary `TRIBUNAL_BASE_URL`,
+  browser-supplied overrides, missing participant assignments, missing reviewer model, and
+  canonically-duplicate Version 2 models. An incomplete Version 2 never disables a correct
+  Version 1, and vice versa. No live free-model availability is invented.
+- One shared trial lease, call budget, deadline, 15-requests-per-60-seconds window, cooldown,
+  provider backoff and concurrency guard serves all seven participants plus the reviewer;
+  `quota.reserve` is atomic and leases are released on success, failure, timeout and exception.
+  Quota is never multiplied by seven or eight.
+- Per-call requested-vs-responding model identity is canonicalized (case, separator and
+  `:free`/`:nitro` variants collapse; documented aliases are applied). Aggregate identity
+  status is `VERIFIED`, `UNVERIFIED`, `FAILED` or `NOT_APPLICABLE`; a missing responding model
+  never verifies; an unexpected responding model fails closed under strict enforcement;
+  mock/curated clients report `NOT_APPLICABLE`; reviewer identity is tracked separately.
+- Version-aware readiness (`single_llm` and `multi_llm` assessed independently) makes zero
+  network calls, reports sanitized reasons (`Configuration required`, `Confirmation required`,
+  `Trial already running`, `Cooldown active`, `Quota exhausted`, `Temporarily unavailable`,
+  `Ready`), never claims provider availability without evidence, and exposes a clean backend
+  interface for the Turn 07C Streamlit version selector.
+- Audit/provenance capture execution version, participant-to-model mapping, reviewer model,
+  requested/responding identities, aggregate identity status, distinct requested/verified
+  participant counts, shared-quota consumption, retry/failure counts, elapsed time,
+  provider-reported token usage (never estimated), prompt version/hashes and validation/review
+  outcomes in context, call log, metrics, manifest and report. Failed runs preserve partial
+  audit evidence without `results.json`/`report.md`; no completed artifacts are published for
+  incomplete trials. API keys never appear in artifacts.
+- Everything else (case facts, profiles, prompts, evidence rules, validation, review, output
+  formats, research methodology) is identical between versions; prompt hashes match for
+  equivalent inputs.
+
+Current status: **Implemented and verified offline in Turn 07B** (239 passing tests including
+48 Turn 07B regressions, mock CLI smoke for both versions with separate verdicts,
+shared-quota and identity-verification coverage, version-aware readiness, Streamlit AppTests,
+no live calls). Live provider execution, real cross-vendor identity and Streamlit UI version
+selection (Turn 07C) remain unverified offline.

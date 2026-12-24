@@ -128,11 +128,24 @@ All of the following are enforced server-side, never from browser-submitted stat
 ## 6. Public OpenRouter free-only deployment (optional)
 
 Public free execution is disabled by default and is a separate lane from the private Gemini
-live provider. Deployment settings (Streamlit Secrets or environment):
+live provider. Two execution versions share the lane; everything else (case assets, profiles,
+prompts, evidence rules, validation, review, output formats) is identical. Only the
+participant model assignment differs. Deployment settings (Streamlit Secrets or environment):
 
 ```toml
+# Version 1 (single_llm): one fixed vendor/model:free id plays all seven participants.
+# Version 2 (multi_llm): seven distinct fixed vendor/model:free ids, one per participant.
+# Replace every placeholder; do not invent live free-model IDs and do not use openrouter/free.
 TRIBUNAL_PUBLIC_FREE_ENABLED = "true"
-TRIBUNAL_PUBLIC_FREE_MODEL = "openrouter/free"   # or a fixed vendor/model:free id
+# TRIBUNAL_PUBLIC_SINGLE_MODEL = "replace-with-vendor/model:free"        # Version 1
+# TRIBUNAL_PUBLIC_MODEL_JON = "replace-with-vendor/model:free"
+# TRIBUNAL_PUBLIC_MODEL_TYRION = "replace-with-vendor/model:free"
+# TRIBUNAL_PUBLIC_MODEL_DAENERYS = "replace-with-vendor/model:free"
+# TRIBUNAL_PUBLIC_MODEL_GREY_WORM = "replace-with-vendor/model:free"
+# TRIBUNAL_PUBLIC_MODEL_KANT = "replace-with-vendor/model:free"
+# TRIBUNAL_PUBLIC_MODEL_MILL = "replace-with-vendor/model:free"
+# TRIBUNAL_PUBLIC_MODEL_ARENDT = "replace-with-vendor/model:free"        # Version 2
+# TRIBUNAL_PUBLIC_REVIEWER_MODEL = "replace-with-vendor/model:free"      # both versions
 TRIBUNAL_PUBLIC_MAX_CALLS = "24"
 TRIBUNAL_PUBLIC_MAX_RETRIES = "2"
 TRIBUNAL_PUBLIC_COOLDOWN_SECONDS = "300"
@@ -141,20 +154,29 @@ OPENROUTER_API_KEY = "replace-with-openrouter-api-key"
 
 Requirements and guarantees:
 
-- Only `openrouter/free` or an administrator-approved `vendor/model:free` ID is accepted;
-  paid models, arbitrary endpoints, browser overrides and cross-provider credential
-  inheritance are rejected at configuration and at the outbound request boundary
-  (official endpoint `https://openrouter.ai/api/v1/chat/completions` only; no
-  `models` routing parameter and no Gemini reasoning parameters).
-- One concurrent public trial per process, a shared 15 outbound HTTP requests per 60
-  seconds window across all concurrent agents, a per-session cooldown (300 s default),
-  a per-trial call budget (default 24), one HTTP attempt per invocation, bounded corrective
-  retries (default 2) and a 300-second maximum trial duration.
-- 429 responses honor the provider `Retry-After` (sanitized seconds) and fail the run
-  without automatic fallback; the failure audit is preserved and downloadable.
+- Version 1 requires `TRIBUNAL_PUBLIC_SINGLE_MODEL`; Version 2 requires all seven
+  `TRIBUNAL_PUBLIC_MODEL_*` keys. Rejected: `openrouter/free`, automatic routing selectors,
+  wildcards, paid model identifiers, placeholders, malformed identifiers, arbitrary
+  `TRIBUNAL_BASE_URL`, browser overrides, missing participant assignments, missing reviewer
+  model, and canonically-duplicate Version 2 models. An incomplete Version 2 never disables a
+  correct Version 1, and vice versa. No live free-model availability is invented.
+- Only `vendor/model:free` IDs are accepted; paid models, arbitrary endpoints, browser
+  overrides and cross-provider credential inheritance are rejected at configuration and at
+  the outbound request boundary (official endpoint
+  `https://openrouter.ai/api/v1/chat/completions` only; no `models` routing parameter and no
+  Gemini reasoning parameters).
+- One concurrent public trial per process, one shared trial lease serving all seven
+  participant clients plus the reviewer client (quota is never multiplied by seven or eight),
+  a shared 15 outbound HTTP requests per 60-seconds window, a per-session cooldown (300 s
+  default), a per-trial call budget (default 24), one HTTP attempt per invocation, bounded
+  corrective retries (default 2) and a 300-second maximum trial duration.
+- 429 responses honor the provider `Retry-After` (sanitized seconds) and fail the run without
+  automatic fallback; the failure audit is preserved and downloadable.
 - Remaining provider quota is unknown unless the deployment exposes a reliable lookup;
   the UI states that explicitly.
 - Private Gemini execution (`TRIBUNAL_LIVE_ENABLED`, operator allow-list) is unchanged.
+- No live provider call, credential, commit, push or deployment was performed during
+  development; public free execution remains offline-verified only.
 
 Full key and boundary reference: [provider-configuration.md](provider-configuration.md).
 

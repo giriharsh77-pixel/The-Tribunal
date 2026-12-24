@@ -253,6 +253,14 @@ Turn 07A evidence is [docs/verification/turn-07a.md](docs/verification/turn-07a.
 **191 tests passed in 56.00s**, critical Ruff checks passing, plus mock CLI smoke for both
 execution versions. Still offline evidence only — no live provider call was made.
 
+Turn 07B integrates the public OpenRouter free-only lane with the dual-version routing
+(Version 1: one `vendor/model:free` for all seven participants; Version 2: seven distinct
+`vendor/model:free` identifiers, one per participant, plus a shared reviewer model). Evidence:
+[docs/verification/turn-07b.md](docs/verification/turn-07b.md):
+**239 tests passed in 60.46s**, mock CLI smoke for both versions, shared-quota and
+identity-verification coverage, version-aware zero-network readiness, and audit/provenance
+capture. Still offline evidence only — no live provider call was made.
+
 ## 11. Audit artifacts and traceability
 
 Completed runs produce:

@@ -106,3 +106,67 @@ Live provider behavior, real responding-model identity across vendors, per-model
 provisioning and billing, and human semantic review remain unverified offline. Deterministic
 identity checks cannot prove that a model's output is semantically independent of another
 participant's model.
+
+## Section 6 — Turn 07B: free-only dual-version execution (public OpenRouter lane)
+
+Turn 07B integrates the server-side public free-only OpenRouter lane with Turn 07A's
+dual-version routing. One pipeline serves both versions; only the participant model
+assignment differs.
+
+**Model provenance.** Turn 07A was implemented in OpenCode with
+`opencode/mimo-v2.6-flash-free` ("MiMo-V2.6-Flash Free"). Turn 07B was initiated by MiMo-V2.6-Flash
+Free and interrupted before completion; it is continued in OpenCode with
+`opencode/nemotron-3-5-super-vl` ("Nemotron 3.5 Super VL (free)"). The development coding model
+is independent of the Tribunal's participant and reviewer models. Earlier attribution
+(GPT-6.2 Astra for Turns 05B/05C, GPT-5.6 Luna Fast for Turns 06B/06C) is preserved.
+
+**Configuration (server-side, environment or Streamlit Secrets only; placeholders documented,
+never live IDs):**
+- `TRIBUNAL_PUBLIC_FREE_ENABLED` = `true`
+- `OPENROUTER_API_KEY` (required; never inherited from Gemini or generic OpenAI)
+- `TRIBUNAL_PUBLIC_SINGLE_MODEL` (Version 1: one fixed `vendor/model:free` for all seven)
+- `TRIBUNAL_PUBLIC_MODEL_JON/TYRION/DAENERYS/GREY_WORM/KANT/MILL/ARENDT` (Version 2: seven
+  distinct fixed `vendor/model:free` identifiers)
+- `TRIBUNAL_PUBLIC_REVIEWER_MODEL` (explicit, fixed, identical across versions; may reuse a
+  participant model, never an eighth participant)
+- `TRIBUNAL_PUBLIC_MAX_CALLS`, `TRIBUNAL_PUBLIC_MAX_RETRIES`,
+  `TRIBUNAL_PUBLIC_COOLDOWN_SECONDS`
+
+Rejected: `openrouter/free`, auto routers (`auto`, `default`, `latest`, `*` and similar),
+wildcards, paid model identifiers, arbitrary `TRIBUNAL_BASE_URL`, browser-supplied model
+overrides and malformed identifiers. An incomplete Version 2 never disables a correct Version 1,
+and vice versa. No model availability is invented.
+
+**Shared quota protection.** One `PublicTrial` lease serves all seven participant clients and
+the reviewer client: one call budget, one deadline, one 15-requests-per-60-seconds window, one
+cooldown, one provider backoff and one concurrency guard. `quota.reserve` is atomic; leases are
+released on success, failure, timeout, validation rejection and exception. Quota is never
+multiplied by seven or eight.
+
+**Model identity.** Per-call requested-vs-responding identity is canonicalized (case,
+separator and `:free`/`:nitro` variants collapse; documented aliases are applied). Aggregate
+status is `VERIFIED`, `UNVERIFIED`, `FAILED` or `NOT_APPLICABLE`; a missing responding model
+never verifies, an unexpected responding model fails closed under strict enforcement, and
+mock/curated clients report `NOT_APPLICABLE`. Reviewer identity is tracked separately.
+
+**Readiness.** `readiness(version=...)` and `version_readiness(...)` make zero network calls and
+report sanitized reasons per version independently (`Configuration required`, `Confirmation
+required`, `Trial already running`, `Cooldown active`, `Quota exhausted`, `Temporarily
+unavailable`, `Ready`). They never claim provider availability without evidence and expose a
+clean backend interface for the Turn 07C Streamlit version selector.
+
+**Audit/provenance.** Context, call log, metrics, manifest and report capture execution
+version, assignment, reviewer model, requested/responding identities, aggregate identity status,
+distinct requested/verified participant counts, shared-quota consumption, retry/failure counts,
+elapsed time, provider-reported token usage (never estimated), prompt version/hashes and
+validation/review outcomes. Failed runs preserve partial audit evidence without
+`results.json`/`report.md`; no completed artifacts are published for incomplete trials.
+
+**Deliberate non-goals for 07B.** No Streamlit UI selector for the two versions (Turn 07C), no
+cross-version research comparison or merged verdict, no seven live free-model IDs hardcoded, no
+live provider contacted, no `.env`/credential read, no historical `runs/` artifact rewritten.
+
+**Verification.** `239 passed in 60.46s` (191 baseline + 48 Turn 07B regressions); mock CLI
+smoke passed for both versions with separate verdicts; stability/order/ablation and
+persona/fact smoke tests passed; Streamlit AppTests passed; `git diff --check` clean; no
+credentials introduced; `runs/` unchanged.

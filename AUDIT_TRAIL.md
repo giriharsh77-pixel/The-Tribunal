@@ -602,3 +602,65 @@ Gemini execution and the offline mock path are unchanged. The red run for the ne
 tests was recorded before implementation; the full offline suite is green
 (164 passed). No live provider call, credential, commit, push or deployment was
 used. Historical `runs/` artifacts were hash-checked unchanged.
+
+## Turn 07B — Free-only dual-version execution · 24 December 2026
+
+Coding agent: OpenCode. Turn 07B was initiated by `opencode/mimo-v2.6-flash-free`
+("MiMo-V2.6-Flash Free") and interrupted before completion; it is continued by
+`opencode/nemotron-3-5-super-vl` ("Nemotron 3.5 Super VL (free)"). The development coding model
+is independent of the Tribunal's participant and reviewer models. Earlier attribution
+(GPT-6.2 Astra for Turns 05B/05C, GPT-5.6 Luna Fast for Turns 06B/06C, MiMo-V2.6-Flash Free
+for Turn 07A) is preserved.
+
+**Work recovered from MiMo (committed at `f03ae95`):** server-side public free lane
+(`tribunal/public_free.py`) with `Settings.load(version=...)`, `PublicTrial`, shared `PublicQuota`,
+`PublicClient`, `PublicRoutedClient`, `readiness` and `version_readiness`; canonical
+model-identity normalization (`canonical_model_identity`, `MODEL_ALIAS_MAP`,
+`MODEL_VARIANT_SUFFIXES`), aggregate identity status (`aggregate_identity_status`,
+`IDENTITY_AGGREGATE_STATUSES`), per-participant `identity_report` in `tribunal/routing.py`;
+audit/provenance capture of identity and shared quota in `tribunal/audit.py`,
+`tribunal/pipeline.py`, `tribunal/provenance.py`, `tribunal/report.py`; `client_type` and
+`participant_client` in `tribunal/routing.py`; and `execution_version` plumbing in
+`tribunal/ui/state.py`.
+
+**Incomplete/defective work found:** `public_free` was single-model (no per-participant V1/V2
+config); quota tracked `client.used`/`client.deadline` per client (quota-multiplication risk);
+duplicate detection compared raw strings only (aliases/:free variants not caught); no aggregate
+`VERIFIED`/`UNVERIFIED`/`FAILED`/`NOT_APPLICABLE` status; no canonical identity normalization;
+no version-aware readiness. Three committed regressions failed: `MockClient` requires an
+out-of-band route when `client.complete()` is called directly; `build_routed_client` requires
+an explicit `reviewer_model` for `multi_llm`; and pytest site initialization sets
+`GEMINI_MODEL`/`TRIBUNAL_PROVIDER`, contaminating the private-Gemini resolution test.
+
+**Work completed:** V1 (`TRIBUNAL_PUBLIC_SINGLE_MODEL`, one model for all seven participants)
+and V2 (`TRIBUNAL_PUBLIC_MODEL_JON/TYRION/DAENERYS/GREY_WORM/KANT/MILL/ARENDT`, seven distinct
+underlying models, canonical-alias-aware duplicate rejection), explicit identical
+`TRIBUNAL_PUBLIC_REVIEWER_MODEL` across versions, rejection of `openrouter/free`, auto routers,
+wildcards, paid IDs, arbitrary endpoints, browser overrides and malformed IDs, an incomplete V2
+never disabling a correct V1, one shared trial lease/budget/deadline/window/cooldown/backoff
+across all seven-plus-one clients with atomic reservation and reliable lease release, per-call
+and aggregate identity verification, version-aware zero-network readiness with sanitized
+reasons, and audit/provenance fields (execution version, assignment, reviewer model,
+requested/responding identities, aggregate status, distinct requested/verified participant
+counts, shared quota consumption) in context, call log, metrics, manifest and report.
+
+**Failing-first evidence:** `tests/test_turn07b_public_free.py` was written before the fixes and
+failed against the pre-fix state (37 failed at the interrupted checkpoint); after the
+implementation and test corrections the file passes **48 passed**.
+
+**Final offline results:** `PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider`
+→ **239 passed in 60.46s** (baseline 191). `python -m ruff check` on changed files introduces
+no new error categories; `git diff --check` clean; `compileall` clean. Mock CLI smoke passed
+for both versions (`single_llm`: 1 distinct model; `multi_llm`: 7 distinct models) with separate
+verdicts (NOT JUSTIFIED / JUSTIFIED / NOT JUSTIFIED) and no merged verdict. Stability,
+order, ablation, persona and facts smoke tests passed on mock runs; Streamlit AppTests passed.
+`runs/` artifacts unchanged (0 tracked, 0 newer than session date). No `.env`/credential read,
+no API key or provider response body in any changed file, no live call, no commit, no push, no
+deployment. Historical `runs/` artifacts were hash-checked unchanged. Details:
+[development log](docs/development/turn-07.md) ·
+[verification](docs/verification/turn-07b.md).
+
+**Remaining limitations:** No live provider execution or deployment has occurred; real
+cross-vendor responding-model identity, billing/quota behavior and Streamlit UI version
+selection (Turn 07C) remain offline-only. Deterministic identity checks cannot prove semantic
+independence between models. Provider availability is not claimed without a live call.
