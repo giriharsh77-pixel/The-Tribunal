@@ -12,6 +12,11 @@
 > recorded live trial, or deployment operation was performed as part of the final audit. The
 > application URL is provided for access, not as evidence of a verified live trial.
 
+Turn 07C offline verification: the UI module passed 21 tests and the complete suite
+passed 260 tests in each of two runs. Nemotron 3.5 Super VL (free) initiated Turn 07C;
+GPT-5.6 Luna continued it in OpenCode. Browser and live-provider verification remain
+outstanding.
+
 ## 1. Project overview
 
 The Tribunal is a multi-agent AI system for structured moral and political reasoning. It

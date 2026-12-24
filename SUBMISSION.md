@@ -37,7 +37,8 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
 python -m streamlit run streamlit_app.py
 ```
 
-Verified offline result (Turn 07A): **191 passed in 56.00s**, with critical Ruff checks
+Verified offline result (Turn 07C): **260 passed** in each of two complete offline runs;
+the Turn 07C UI module passed **21 tests**. Turn 07A: **191 passed in 56.00s**, with critical Ruff checks
 passing. Turn 07B adds public free-only dual-version execution: **239 passed in 60.46s**
 (191 baseline + 48 Turn 07B regressions), with mock CLI smoke for both versions,
 shared-quota protection and identity verification. Turn 06C submission snapshot was
@@ -46,6 +47,7 @@ shared-quota protection and identity verification. Turn 06C submission snapshot 
 ## Verification documents
 
 - [Turn 07B verification](docs/verification/turn-07b.md)
+- [Turn 07C verification](docs/verification/turn-07c.md)
 - [Turn 07A verification](docs/verification/turn-07a.md)
 - [Turn 07 development record](docs/development/turn-07.md)
 - [Turn 06C verification](docs/verification/turn-06c.md)

@@ -662,11 +662,53 @@ def render_courtroom() -> None:
                     "prompt context are in the Audit Inspector."
                 )
     elif status == "idle":
-        empty_state(
-            "Courtroom is waiting",
-            "No trial has been executed in this session. Use the offline mock demonstration "
-            "or configure and explicitly confirm a live provider run above.",
-        )
+        # Show saved version results if any, otherwise empty state
+        version_results = state.get("version_results") or {}
+        if version_results:
+            st.subheader("Saved trial results")
+            st.caption(
+                "Previously completed trials are preserved by version. "
+                "Select a version to inspect its results."
+            )
+            version_options = list(version_results.keys())
+            view_version = st.selectbox(
+                "View results for version",
+                version_options,
+                key="view_version_ui",
+                format_func=lambda v: VERSION_LABELS.get(v, v),
+            )
+            if view_version:
+                vr = version_results[view_version]
+                vr_result = vr.get("result", {})
+                vr_mode = vr.get("result_mode", "unknown")
+                vr_routing = vr_result.get("model_routing", {})
+                st.caption(
+                    f"Version: {VERSION_LABELS.get(view_version, view_version)} · "
+                    f"Mode: {mode_label(vr_mode)} · "
+                    f"Trial: {vr.get('trial_id', 'unavailable')}"
+                )
+                vr_nav_cols = st.columns(2)
+                with vr_nav_cols[0]:
+                    st.button("Inspect arguments", key="view_arguments",
+                              on_click=_go, args=("Arguments",), width="stretch")
+                with vr_nav_cols[1]:
+                    st.button("Inspect judicial chamber", key="view_chamber",
+                              on_click=_go, args=("Judicial Chamber",), width="stretch")
+                if vr.get("audit_bundle"):
+                    st.download_button(
+                        "Download audit bundle (ZIP)",
+                        data=vr.get("audit_bundle"),
+                        file_name=f"{CASE_ID}-{view_version}-audit.zip",
+                        mime="application/zip",
+                        key="view_audit_bundle",
+                        width="stretch",
+                    )
+        else:
+            empty_state(
+                "Courtroom is waiting",
+                "No trial has been executed in this session. Use the offline mock demonstration "
+                "or configure and explicitly confirm a live provider run above.",
+            )
 
     _render_recorded_replay()
 

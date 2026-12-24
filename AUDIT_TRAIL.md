@@ -664,3 +664,7 @@ deployment. Historical `runs/` artifacts were hash-checked unchanged. Details:
 cross-vendor responding-model identity, billing/quota behavior and Streamlit UI version
 selection (Turn 07C) remain offline-only. Deterministic identity checks cannot prove semantic
 independence between models. Provider availability is not claimed without a live call.
+
+## Turn 07C verification note
+
+Turn 07C UI work was initiated by Nemotron 3.5 Super VL (free) and continued by GPT-5.6 Luna in OpenCode. Version-specific results and audit bundles are preserved in-session without calls on selection; quota and cooldown protections remain active. Offline evidence: 21 targeted tests and two complete runs of 260 tests. Browser and live-provider verification remain outstanding.

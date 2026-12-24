@@ -170,3 +170,7 @@ live provider contacted, no `.env`/credential read, no historical `runs/` artifa
 smoke passed for both versions with separate verdicts; stability/order/ablation and
 persona/fact smoke tests passed; Streamlit AppTests passed; `git diff --check` clean; no
 credentials introduced; `runs/` unchanged.
+
+### Turn 07C continuation
+
+Nemotron 3.5 Super VL (free) initiated Turn 07C. GPT-5.6 Luna continued the existing implementation in OpenCode. The Streamlit UI preserves Version 1 and Version 2 results independently in one session, including audit bundles, while version selection itself performs no calls. Test isolation was corrected at the imported `tribunal.ui.dossier.server_secrets` lookup. Offline verification recorded 21 targeted tests and 260 tests in each of two complete suite runs. Browser/live-provider verification was not performed.

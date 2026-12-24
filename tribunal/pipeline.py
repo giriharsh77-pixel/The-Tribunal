@@ -344,9 +344,6 @@ def call_with_validation(
                 errors = [*errors, "Correction removed previously present fields or items."]
             errors = sanitize_value(list(errors)) if isinstance(errors, (list, tuple)) else [str(errors)]
             warnings = sanitize_value(list(warnings)) if isinstance(warnings, (list, tuple)) else []
-            if stage == "advocate" and errors:
-                import sys as _vdbg_sys
-                print(f"[VDBG] advocate {agent} errors: {errors}", file=_vdbg_sys.stderr)
         except Exception as exc:  # unparseable or malformed structure
             obj = None
             errors = [

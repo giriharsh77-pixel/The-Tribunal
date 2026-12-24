@@ -411,3 +411,7 @@ Current status: **Implemented and verified offline in Turn 07B** (239 passing te
 shared-quota and identity-verification coverage, version-aware readiness, Streamlit AppTests,
 no live calls). Live provider execution, real cross-vendor identity and Streamlit UI version
 selection (Turn 07C) remain unverified offline.
+
+## Turn 07C verification status
+
+The interactive version selector is implemented with independent in-session result and audit-bundle preservation. Offline verification passed 21 targeted tests and 260 tests in each of two full runs. Live provider and browser verification remain outside the evidence.

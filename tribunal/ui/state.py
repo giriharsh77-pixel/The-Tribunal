@@ -64,6 +64,7 @@ _DEFAULTS = {
     "_selected_execution_version": None,
     "version_results": {},
     "version_selected_at": None,
+    "_view_version": None,
 }
 
 
@@ -90,6 +91,45 @@ def select_execution_version(version: Optional[str]) -> None:
     state["error"] = None
     state["error_category"] = None
     state["trial_status"] = "idle"
+
+
+def get_version_result(version: Optional[str]) -> Optional[dict]:
+    """Return the completed result for a given execution version, or None.
+
+    Results are persisted in session state under ``version_results`` so that
+    switching versions does not lose previously completed trials.
+    """
+    state = st.session_state
+    version_results = state.get("version_results") or {}
+    if version is None:
+        return None
+    return version_results.get(version)
+
+
+def set_version_result(version: Optional[str], result: Optional[dict]) -> None:
+    """Store a completed trial result for a given execution version.
+
+    Results are keyed by execution version so that switching between Version 1
+    and Version 2 preserves both sets of results in the same session.
+    """
+    state = st.session_state
+    if version is None:
+        return
+    version_results = state.get("version_results") or {}
+    if result is None:
+        version_results.pop(version, None)
+    else:
+        version_results[version] = {
+            "result": result,
+            "result_mode": state.get("result_mode"),
+            "trial_id": state.get("trial_id"),
+            "audit_artifacts": state.get("audit_artifacts", {}),
+            "audit_bundle": state.get("audit_bundle"),
+            "trial_status": state.get("trial_status"),
+            "trial_started_at": state.get("trial_started_at"),
+            "trial_finished_at": state.get("trial_finished_at"),
+        }
+    state["version_results"] = version_results
 
 
 def server_secrets() -> dict:
@@ -226,7 +266,11 @@ def apply_pending_navigation() -> None:
 
 
 def reset_trial() -> None:
-    """Explicit new-trial action: clear trial state without making any model call."""
+    """Explicit new-trial action: clear trial state without making any model call.
+
+    Clears the active trial result but preserves cross-version results so that
+    switching versions does not lose previously completed trials.
+    """
     for key in (
         "result", "result_mode", "trial_id", "audit_artifacts", "audit_bundle",
         "events", "error", "error_category", "selected_fact", "selected_judge",
@@ -420,6 +464,11 @@ def execute_trial(provider: str, *, confirmed: bool = False,
                 state.error = None
                 state.error_category = None
                 succeeded = True
+                # Persist result by execution version for same-session review
+                set_version_result(
+                    state.get("_selected_execution_version"),
+                    result,
+                )
             except Exception as exc:
                 artifacts, bundle = _capture_audit(root)
                 state.result = None
@@ -538,6 +587,8 @@ __all__ = [
     "reset_trial",
     "execute_trial",
     "select_execution_version",
+    "get_version_result",
+    "set_version_result",
     "mode_label",
     "is_live_mode",
     "server_secrets",

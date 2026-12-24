@@ -1,5 +1,6 @@
 """Independent Judicial Chamber: three parallel lenses, never a merged ruling."""
 from __future__ import annotations
+from typing import Optional
 
 import streamlit as st
 

@@ -114,3 +114,7 @@ aware review gates; three judge verdicts stay separate and are never merged.
 4. Remaining proposed work: manual per-draft approve/reject editing, distributed rate/cost
    accounting, built-in public authentication, formal accessibility audit, committed
    baseline/model-revision pinning and CI action SHA pinning.
+
+## Turn 07C final verification
+
+The dual-version Streamlit UI preserves independent same-session results and audit bundles. Nemotron 3.5 Super VL (free) initiated Turn 07C; GPT-5.6 Luna continued it in OpenCode. The targeted UI module passed 21 tests and the full offline suite passed 260 tests twice. Browser/live execution was not verified.
