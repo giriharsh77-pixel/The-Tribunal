@@ -29,6 +29,7 @@ from .provenance import (
     prompt_digest,
     utc_timestamp,
 )
+from .routing import assignment_from_clients, participant_models_for, requested_model
 from .validate import validate_advocate, validate_judge
 
 
@@ -103,6 +104,10 @@ def _append_call_log(audit: TrialAudit, *, client, call_id: str, agent: Optional
                      review_call_ids: Optional[List[str]]) -> None:
     usage = getattr(observer, "usage", None) if observer is not None else None
     available = _usage_available(usage)
+    # Role-based routing records the participant's assigned model as the requested
+    # model; unrouted clients keep their configured model.
+    expected = getattr(observer, "expected_model", None) if observer is not None else None
+    requested = str(expected) if expected else str(getattr(client, "model", "?"))
     record = {
         "call_id": call_id,
         "trial_id": audit.trial_id,
@@ -110,14 +115,15 @@ def _append_call_log(audit: TrialAudit, *, client, call_id: str, agent: Optional
         "stage": stage,
         "attempt": attempt_no,
         "attempt_kind": _call_attempt_kind(stage, attempt_no),
-        "requested_model": getattr(client, "model", "?"),
+        "requested_model": requested,
         "responding_model": getattr(observer, "responding_model", None),
+        "model_identity": getattr(observer, "model_identity", None),
         "model_selection": getattr(client, "model_selection", "configured"),
         "parent_call_id": parent_call_id,
         "started_at": started_at,
         "ended_at": ended_at,
         "duration_ms": round(max(0.0, float(duration_ms)), 3),
-        "model": getattr(client, "model", "?"),
+        "model": requested,
         "provider": provider_name(client),
         "execution_mode": execution_mode(client),
         "status": status,
@@ -563,7 +569,7 @@ def run_advocate(client, key: str, max_retries: int = 2,
         "key": key,
         "name": p["name"],
         "side": p["side"],
-        "model": getattr(client, "model", "?"),
+        "model": requested_model(client, ("advocate", key)),
         "prompt_variant": "advocate",
     })
     return res
@@ -595,7 +601,7 @@ def run_judge(
         "key": key,
         "name": f"{p['name']} - {p['title']}",
         "based_on": p["based_on"],
-        "model": getattr(client, "model", "?"),
+        "model": requested_model(client, ("judge", key)),
         "variant": variant,
         "prompt_variant": variant,
     })
@@ -664,6 +670,15 @@ def _case_execution_mode(adv_client, judge_client) -> str:
     return adv_mode if adv_mode == judge_mode else f"{adv_mode}+{judge_mode}"
 
 
+def _role_model_label(client, participants, assignment) -> str:
+    """Human-readable model label for one role; unrouted clients report their model."""
+    if assignment is None:
+        return str(getattr(client, "model", "?"))
+    if assignment.version == "single_llm":
+        return assignment.models[next(iter(participants))]
+    return ", ".join(assignment.models[p] for p in participants)
+
+
 def run_case(
     adv_client,
     judge_client,
@@ -727,6 +742,47 @@ def run_case(
         advocate_prompts = {
             k: prompt_digest(prompts.advocate_system(k, p)) for k, p in ADVOCATES.items()
         }
+        assignment = assignment_from_clients(adv_client, judge_client)
+        reviewer_model = None
+        identity_report = {}
+        if assignment is not None:
+            reviewer_model = (
+                getattr(adv_client, "reviewer_model", None)
+                or getattr(judge_client, "reviewer_model", None)
+            )
+            for client in (adv_client, judge_client):
+                report_fn = getattr(client, "identity_report", None)
+                if callable(report_fn):
+                    identity_report = report_fn()
+                    break
+        generator_models = {
+            "advocates": getattr(adv_client, "model", "?"),
+            "judges": getattr(judge_client, "model", "?"),
+        }
+        if assignment is not None:
+            generator_models = {
+                "advocates": participant_models_for(assignment, ADVOCATES),
+                "judges": participant_models_for(assignment, JUDGES),
+            }
+            if reviewer_model:
+                generator_models["reviewer"] = reviewer_model
+        model_routing = None
+        if assignment is not None:
+            model_routing = dict(assignment.to_record())
+            model_routing.update({
+                "reviewer_model": reviewer_model,
+                "reviewer_model_is_participant_model": bool(
+                    reviewer_model and reviewer_model in set(assignment.models.values())
+                ),
+                "identity_source": identity_report.get("identity_source"),
+                "enforce_model_identity": identity_report.get("enforce_model_identity"),
+                "identity_checked": identity_report.get("checked", 0),
+                "identity_violations": identity_report.get("violations", []),
+                "prompt_content": (
+                    "identical to the single-LLM version; only participant model "
+                    "assignment differs"
+                ),
+            })
         results = sanitize_value({
             "schema_version": SCHEMA_VERSION,
             "run_id": out_dir.name,
@@ -740,17 +796,15 @@ def run_case(
                 "advocates": advocate_prompts,
                 "judges": judge_prompt_hashes(),
             },
-            "generator_models": {
-                "advocates": getattr(adv_client, "model", "?"),
-                "judges": getattr(judge_client, "model", "?"),
-            },
+            "generator_models": generator_models,
             "provider_config": {
                 "advocates": client_snapshot(adv_client),
                 "judges": client_snapshot(judge_client),
             },
+            **({"model_routing": model_routing} if model_routing is not None else {}),
             "advocate_order_shown_to_judges": order,
-            "advocate_model": getattr(adv_client, "model", "?"),
-            "judge_model": getattr(judge_client, "model", "?"),
+            "advocate_model": _role_model_label(adv_client, ADVOCATES, assignment),
+            "judge_model": _role_model_label(judge_client, JUDGES, assignment),
             "seconds": round(time.time() - t0, 1),
             "advocates": adv,
             "judges": judges,

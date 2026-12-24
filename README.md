@@ -187,6 +187,28 @@ PYTHONDONTWRITEBYTECODE=1 python -m tribunal run --provider mock --out "$TMP/run
 PYTHONDONTWRITEBYTECODE=1 python -m tribunal run --provider mock --repeat 2 --shuffle --out "$TMP/batch"
 ```
 
+Dual-version execution (Turn 07A) — the two versions differ only in participant model
+assignment; everything else is identical:
+
+```sh
+# Version 1: one explicitly selected model for all seven participants
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal run --provider mock \
+  --execution-version single_llm --model mock:demo-model --out "$TMP/v1"
+
+# Version 2: one explicitly selected model per participant (all seven required)
+PYTHONDONTWRITEBYTECODE=1 python -m tribunal run --provider mock \
+  --execution-version multi_llm --reviewer-model mock:demo-reviewer \
+  --model-jon mock:demo-jon --model-tyrion mock:demo-tyrion \
+  --model-daenerys mock:demo-daenerys --model-grey_worm mock:demo-greyworm \
+  --model-kant mock:demo-kant --model-mill mock:demo-mill \
+  --model-arendt mock:demo-arendt --out "$TMP/v2"
+```
+
+Duplicate, missing, unknown or malformed assignments are rejected before any output directory
+is created, and automatic routing selectors such as `openrouter/free` are refused because they
+cannot guarantee which model answers. Omitting `--execution-version` keeps the original
+single-provider command. See [Turn 07A verification](docs/verification/turn-07a.md).
+
 No credentials or `.env` file are needed for mock execution.
 
 ## 9. Environment configuration
@@ -226,6 +248,10 @@ PYTHONDONTWRITEBYTECODE=1 python -m tribunal facts --provider mock --runs "$TMP"
 
 The final Turn 06C evidence is [docs/verification/turn-06c.md](docs/verification/turn-06c.md):
 **167 tests passed in 72.86s**, with critical Ruff checks passing. This is offline evidence only.
+
+Turn 07A evidence is [docs/verification/turn-07a.md](docs/verification/turn-07a.md):
+**191 tests passed in 56.00s**, critical Ruff checks passing, plus mock CLI smoke for both
+execution versions. Still offline evidence only — no live provider call was made.
 
 ## 11. Audit artifacts and traceability
 

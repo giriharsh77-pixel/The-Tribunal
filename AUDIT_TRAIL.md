@@ -1,5 +1,29 @@
 # Tribunal audit trail
 
+## Turn 07A final audit · 24 December 2026
+
+OpenCode used `opencode/mimo-v2.6-flash-free` ("MiMo-V2.6-Flash Free"), replacing
+`openai/gpt-5.6-luna-fast` because of previous coding-model quota limitations; Turns 05B/05C
+(GPT-6.2 Astra) and 06B/06C (GPT-5.6 Luna Fast) attribution is preserved in
+[CONTEXT.md](CONTEXT.md). Turn 07A implements dual-version execution (`single_llm` /
+`multi_llm`) behind one pipeline through the shared model-assignment contract in
+[tribunal/routing.py](tribunal/routing.py) and out-of-band role-based routing, plus closure of
+the Turn 06C admission-concession blocker (`profiles.ADMISSION_CONCESSIONS`, prompt contract
+block, `PROMPT_VERSION = "turn-07a-v1"`).
+
+Failing-first red runs were recorded before each fix: an `ImportError` for
+`ADMISSION_CONCESSIONS`, an assertion failure `AssertionError: ('jon', 'unarmed')` against the
+pre-fix prompt, an `ImportError` for `tribunal.routing`, `assert 'arendt' == 'reviewer'` for
+the reviewer lane, and argparse `SystemExit: 2` before the CLI flags existed. Final offline
+suite: **191 passed in 56.00s** (baseline 167 passed in 53.70s); critical Ruff and
+`compileall` passed; mock CLI smoke passed for both versions with equal prompt hashes and
+separate verdicts; stability/order/ablation and persona/fact evaluations passed on the routed
+run. `git diff --check` is clean; `git status` shows only the expected Turn 07A files; no file
+under `runs/` was modified (0 files newer than the session date, 0 tracked). No live call,
+`.env`/credential read, commit, push or deployment occurred. Details:
+[development log](docs/development/turn-07.md) ·
+[verification](docs/verification/turn-07a.md).
+
 ## Turn 06B model provenance
 
 Turn 06B used OpenCode with `openai/gpt-5.6-luna-fast`, a model switch due to previous

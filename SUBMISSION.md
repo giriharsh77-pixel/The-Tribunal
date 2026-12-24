@@ -37,10 +37,14 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
 python -m streamlit run streamlit_app.py
 ```
 
-Verified final offline result: **167 passed in 72.86s**. Critical Ruff checks also passed.
+Verified offline result (Turn 07A): **191 passed in 56.00s**, with critical Ruff checks
+passing. The Turn 06C submission snapshot was **167 passed in 72.86s**. Both are offline
+evidence only; no live provider call was made.
 
 ## Verification documents
 
+- [Turn 07A verification](docs/verification/turn-07a.md)
+- [Turn 07 development record](docs/development/turn-07.md)
 - [Turn 06C verification](docs/verification/turn-06c.md)
 - [Turn 06C development record](docs/development/turn-06c.md)
 - [Case-pack compliance matrix](docs/case-pack-compliance.md)

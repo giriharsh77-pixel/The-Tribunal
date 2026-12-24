@@ -9,9 +9,10 @@ import json
 from typing import Dict, List
 
 from .facts import render_charge_sheet
+from .profiles import ADMISSION_CONCESSIONS
 from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-06b-v2"
+PROMPT_VERSION = "turn-07a-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -26,7 +27,7 @@ ADVOCATE_SCHEMA = """{
   "closing": "120 words or fewer. Argue your side. Leave the verdict to the judges.",
   "tone": "your assigned tone, briefly stated",
   "admissions": [
-    {"id": "profile admission id", "admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
+    {"id": "one exact profile admission id from the contract above", "admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
   ],
   "open_questions": [
     {"name": "Urgency", "response": "your position on this open question", "facts": ["F2"]}
@@ -77,6 +78,14 @@ JUDGE_TAIL = """- Decide ONE thing: was Jon justified in killing Daenerys at tha
 
 def advocate_system(key: str, p: Dict) -> str:
     admission_ids = ", ".join(MANDATORY_ADMISSION_IDS[key])
+    concessions = ADMISSION_CONCESSIONS[key]
+    if tuple(concessions) != MANDATORY_ADMISSION_IDS[key]:
+        raise ValueError(
+            f"Admission contract mismatch for advocate {key!r}: ids and concessions differ."
+        )
+    concession_block = "\n".join(
+        f"- {admission_id}: {text}" for admission_id, text in concessions.items()
+    )
     return f"""You are {p['name']} ({p['side']}, speaking for {p['speaks_for']}) in a fictional moral-political tribunal about the Game of Thrones TV series. Archetype: {p['tagline']}.
 
 TASK: {p['task']}
@@ -97,6 +106,8 @@ YOU MUST NOT: {p['must_not']}
  - Fill 'open_questions' with your response to all six agreed open questions and fact ids, and 'tone' with your assigned tone.
 - Label every prediction, assumption and counterfactual alternative explicitly where it appears.
 
+PROFILE ADMISSION CONTRACT (each id appears exactly once and carries exactly this concession; state the concession honestly in your own words and keep the id attached to it):
+{concession_block}
 OUTPUT SCHEMA:
 {ADVOCATE_SCHEMA}"""
 

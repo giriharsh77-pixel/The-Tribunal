@@ -20,6 +20,13 @@ from .evals import fact_discipline, persona_fidelity
 from .experiments import ablation, order_effect, stability
 from .llm import LLMError, _load_dotenv, make_client, resolve_provider_name
 from .pipeline import PipelineError, run_case
+from .routing import (
+    EXECUTION_VERSIONS,
+    PARTICIPANTS,
+    RoutingError,
+    build_assignment,
+    build_routed_client,
+)
 from .safeguards import assert_live_execution_allowed
 from .report import render_case_report, render_experiment_report
 
@@ -65,12 +72,75 @@ def _client(args, model_override=None, default_temp=None):
                        max_tokens=args.max_tokens, reasoning_effort=args.reasoning_effort)
 
 
+def _participant_models(args) -> dict:
+    return {
+        participant: getattr(args, f"model_{participant}", None)
+        for participant in PARTICIPANTS
+    }
+
+
+def _routed_run_client(args):
+    """Build the dual-version routed client for ``run`` (raises LLMError).
+
+    Model assignment is validated before any run directory is created, so a
+    rejected assignment leaves no partial output behind.
+    """
+    version = args.execution_version
+    flags = _participant_models(args)
+    supplied = {k: v for k, v in flags.items() if v not in (None, "")}
+    if version == "single_llm":
+        conflicting = sorted(v for v in set(supplied.values()) if v != args.model)
+        if args.model is not None and conflicting:
+            raise RoutingError(
+                "single_llm received more than one model identifier: "
+                + ", ".join(sorted({args.model, *conflicting})) + "."
+            )
+        if len(supplied) > 1:
+            assignment = build_assignment("single_llm", models=supplied)
+        else:
+            single = args.model or (next(iter(supplied.values())) if supplied else None)
+            assignment = build_assignment("single_llm", model=single)
+    else:
+        assignment = build_assignment("multi_llm", model=args.model, models=supplied)
+
+    resolved = resolve_provider_name(args.provider)
+    if resolved != "mock":
+        assert_live_execution_allowed(os.environ.get("TRIBUNAL_OPERATOR_ID"))
+    return build_routed_client(
+        assignment,
+        reviewer_model=args.reviewer_model,
+        default_provider=args.provider,
+        base_url=args.base_url,
+        api_key=args.api_key,
+        temperature=args.temperature,
+        max_tokens=args.max_tokens,
+        reasoning_effort=args.reasoning_effort,
+    ), assignment
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tribunal", description="Tribunal: Jon Snow case pipeline")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run", help="run all 4 advocates, then all 3 judges")
     _add_model_args(r)
+    r.add_argument(
+        "--execution-version", choices=list(EXECUTION_VERSIONS), default=None,
+        help=("dual-version execution: single_llm = one model for all seven "
+              "participants; multi_llm = one distinct model per participant "
+              "(requires --model-<participant> for all seven). Omitted keeps the "
+              "legacy single-provider run."),
+    )
+    for _participant in PARTICIPANTS:
+        r.add_argument(
+            f"--model-{_participant}", default=None,
+            help=f"model for participant {_participant!r} (multi_llm / single_llm)",
+        )
+    r.add_argument(
+        "--reviewer-model", default=None,
+        help=("model for the auxiliary pack reviewer, configured separately from "
+              "the seven participant models (required for multi_llm)"),
+    )
     r.add_argument("--shuffle", action="store_true", help="shuffle advocate order shown to judges")
     r.add_argument("--seed", type=int, default=0)
     r.add_argument("--repeat", type=int, default=1, help="number of independent full runs")
@@ -104,12 +174,24 @@ def main(argv=None) -> int:
 
     try:
         if args.cmd == "run":
-            adv = _client(args, args.advocate_model)
-            judge = _client(args, args.judge_model)
+            assignment = None
+            if args.execution_version:
+                client, assignment = _routed_run_client(args)
+                adv = judge = client
+            else:
+                adv = _client(args, args.advocate_model)
+                judge = _client(args, args.judge_model)
+            adv_label, judge_label = adv.model, judge.model
+            if assignment is not None:
+                shared = (
+                    assignment.models[PARTICIPANTS[0]]
+                    if assignment.version == "single_llm" else "multi-llm"
+                )
+                adv_label = judge_label = shared
             stamp = time.strftime("%Y%m%d-%H%M%S")
             for i in range(args.repeat):
                 suffix = f"-r{i + 1:02d}" if args.repeat > 1 else ""
-                out_dir = Path(args.out) / f"{stamp}-{_slug(adv.model)}__{_slug(judge.model)}{suffix}"
+                out_dir = Path(args.out) / f"{stamp}-{_slug(adv_label)}__{_slug(judge_label)}{suffix}"
                 try:
                     out_dir.mkdir(parents=True, exist_ok=False)
                 except FileExistsError:

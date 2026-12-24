@@ -90,6 +90,40 @@ ADVOCATES = {
     },
 }
 
+# Profile admission id -> the concession that must travel with it, transcribed from
+# each profile's `must_admit` card. Order and membership must match
+# validate.MANDATORY_ADMISSION_IDS exactly; tests enforce both.
+ADMISSION_CONCESSIONS = {
+    "jon": {
+        "unarmed": "Daenerys was unarmed when they met",
+        "deceived_trust": "Jon deceived someone who trusted him",
+        "no_public_process": "He did not try any public process",
+        "tyrion_influence": "Tyrion's words influenced him",
+        "possible_turmoil": "The killing may have thrown the kingdom into turmoil",
+    },
+    "tyrion": {
+        "raised_daenerys": "Tyrion helped raise Daenerys to power",
+        "betrayed_varys": "He betrayed Varys",
+        "misjudged": "He misjudged her many times",
+        "needs_atonement": "He badly needs to make up for his own failures",
+        "prediction_not_proof": "A prediction is not proof",
+        "uncertainty": "No one can know for certain what would have happened otherwise",
+    },
+    "daenerys": {
+        "attack_after_surrender": "The attack went on after the surrender",
+        "civilians_killed": "Ordinary people were killed",
+        "speech_more_wars": "Daenerys's speech announced more wars",
+        "fear_was_reasonable": "People who disagreed with her had good reason to fear her",
+        "power_dangerous": "Her power made it dangerous to oppose her by ordinary means",
+    },
+    "grey_worm": {
+        "daenerys_atrocities": "Daenerys ordered or allowed atrocities at King's Landing",
+        "executed_surrendered_prisoners": "Grey Worm executed prisoners who had surrendered",
+        "bias_grief_loyalty": "His grief and loyalty bias him",
+        "institutions_collapsed": "Almost no working neutral institutions were left",
+    },
+}
+
 JUDGES = {
     "kant": {
         "name": "Judge A",

@@ -322,3 +322,43 @@ Acceptance criteria:
 Current status: **Implemented and verified offline (mocked HTTP, synthetic keys, AppTest and
 scripted browser checks); online OpenRouter behavior, real model identity and deployment
 Secrets remain unverified.**
+
+## Turn 07A — Dual-version execution and role-based model routing
+
+Run the same seven-agent case in two execution versions that differ **only** in participant
+model assignment, behind one pipeline, one set of case assets and one validation/review path.
+
+Accept criteria:
+- Two versions behind one contract: `single_llm` assigns exactly one explicitly selected model
+  to all seven participants (`jon`, `tyrion`, `daenerys`, `grey_worm`, `kant`, `mill`,
+  `arendt`); `multi_llm` assigns exactly seven explicitly selected models, one distinct model
+  per participant.
+- The assignment is validated centrally: duplicate, missing, unknown and malformed identifiers
+  are rejected with a sanitized non-retryable configuration error, and automatic routing
+  selectors that cannot guarantee model identity (for example `openrouter/free`, `auto`,
+  `default`, `latest`, `*`) are rejected. No model identifier set is hardcoded.
+- Role-based routing extends the existing provider abstraction: one client serves every
+  participant by selecting the participant from the out-of-band call route; generation and
+  repair use that participant's model. A participant that cannot be configured raises instead
+  of silently falling back to another participant's model; there is no paid or provider
+  fallback.
+- Requested and actual responding models are recorded per call; an unexpected responding model
+  is detected, recorded as an identity violation and, in strict mode, refused. Unreported
+  identity (mock/curated clients) is distinct from a mismatch.
+- Model-assignment metadata never appears in model-visible prompts. Prompt content and prompt
+  hashes are identical across the two versions; only the recorded assignment differs.
+- The auxiliary reviewer/grader model is configured separately and is never counted as one of
+  the seven participant models; `multi_llm` requires it explicitly, `single_llm` defaults it to
+  the single selected model.
+- Output formats, case assets, profiles, evidence rules, context isolation, structural
+  validation, assignment review, repair and research methodology are unchanged; run artifacts
+  gain a `model_routing` block only when a routed client is used, and historical artifacts
+  remain readable and unmodified.
+- CLI `run` supports `--execution-version`, `--model-<participant>` and `--reviewer-model`;
+  a rejected assignment creates no output directory. Omitting `--execution-version` preserves
+  the legacy command.
+
+Current status: **Implemented and verified offline in Turn 07A** (191 passing tests, mock CLI
+smoke for both versions, equal prompt hashes across versions, no live calls). Streamlit UI
+selection of the version, cross-version research comparison and final deployment are later
+phases; live provider identity and billing behavior remain unverified.

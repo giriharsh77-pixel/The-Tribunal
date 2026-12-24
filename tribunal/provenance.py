@@ -56,6 +56,18 @@ def client_snapshot(client: Any) -> Dict[str, Any]:
     snapshot = dict(snapshot)
     snapshot["model"] = getattr(client, "model", snapshot.get("model", "?"))
     snapshot["execution_mode"] = execution_mode(client)
+    assignment = getattr(client, "model_assignment", None)
+    if assignment is not None and hasattr(assignment, "to_record"):
+        record = assignment.to_record()
+        snapshot["execution_version"] = record["execution_version"]
+        snapshot["participant_models"] = record["participant_models"]
+        snapshot["distinct_participant_models"] = record["distinct_participant_models"]
+        reviewer_model = getattr(client, "reviewer_model", None)
+        if reviewer_model:
+            snapshot["reviewer_model"] = reviewer_model
+        identity_source = getattr(client, "identity_source", None)
+        if identity_source:
+            snapshot["model_identity_source"] = identity_source
     if getattr(client, "model_selection", None):
         snapshot.update(model_selection=client.model_selection, execution_policy="public_free_only",
                         requested_model=client.model, max_http_attempts=1)
@@ -63,20 +75,30 @@ def client_snapshot(client: Any) -> Dict[str, Any]:
 
 
 def generator_models_from_result(result: dict) -> List[str]:
-    explicit = result.get("generator_models")
     models = set()
-    if isinstance(explicit, dict):
-        for value in explicit.values():
+
+    def collect(value) -> None:
+        if isinstance(value, str):
+            if value:
+                models.add(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                collect(item)
+
+    explicit = result.get("generator_models")
+    if isinstance(explicit, (dict, list, tuple)):
+        collect(explicit)
+    # Role labels are a summary of the same models. Only fall back to them when
+    # no structured generator_models entry exists, so routed multi-model runs are
+    # not double-counted as one comma-joined label.
+    if not models:
+        for key in ("advocate_model", "judge_model"):
+            value = result.get(key)
             if isinstance(value, str) and value:
                 models.add(value)
-    elif isinstance(explicit, (list, tuple)):
-        for value in explicit:
-            if isinstance(value, str) and value:
-                models.add(value)
-    for key in ("advocate_model", "judge_model"):
-        value = result.get(key)
-        if isinstance(value, str) and value:
-            models.add(value)
     if not models:
         for group in ("advocates", "judges"):
             for rec in (result.get(group) or {}).values():

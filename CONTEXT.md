@@ -1,5 +1,29 @@
 # Tribunal project context
 
+## Turn 07A status · 24 December 2026
+
+Coding provenance: OpenCode `opencode/mimo-v2.6-flash-free` ("MiMo-V2.6-Flash Free"), replacing
+`openai/gpt-5.6-luna-fast` because of previous coding-model quota limitations; Turn 05B/05C
+(GPT-6.2 Astra) and 06B/06C (GPT-5.6 Luna Fast) attribution is preserved.
+
+Turn 07A adds dual-version execution behind one pipeline: `single_llm` gives all seven
+participants one explicitly selected model, `multi_llm` gives each a different one. The shared
+contract in `tribunal/routing.py` rejects duplicate/missing/unknown/malformed identifiers and
+automatic routing selectors such as `openrouter/free`, keeps mock/live providers unmixed and
+configures the reviewer separately; `RoutedClient` selects the participant from the out-of-band
+route, so no routing metadata reaches model-visible prompts. Requested/responding models are
+recorded per call, unexpected responding models are refused, participant clients are built
+eagerly with no silent substitution, and only routed runs gain a `model_routing` block. The
+Turn 06C admission blocker is closed: each published admission ID carries its concession
+(`profiles.ADMISSION_CONCESSIONS`, `PROMPT_VERSION = "turn-07a-v1"`).
+
+Final Turn 07A offline evidence: **191 passed in 56.00s**, critical Ruff and `compileall`
+passed, mock CLI smoke passed for both versions with equal prompt hashes, and
+stability/order/ablation plus persona/fact evaluations passed on the routed run. No live call,
+credential read, commit, push, deployment or historical `runs/` edit occurred; Streamlit
+version selection, cross-version research comparison and deployment remain later phases. Record:
+[development log](docs/development/turn-07.md) · [verification](docs/verification/turn-07a.md).
+
 ## Turn 06B coding model provenance · 23 December 2026
 
 This build was performed in OpenCode using `openai/gpt-5.6-luna-fast`, switched because of
@@ -28,6 +52,10 @@ during this documentation pass.
 Unresolved requirements are external: authorized live-provider verification, independent human
 semantic/persona labels and calibration, formal accessibility audit, approved recorded replay,
 and final release hash comparison. No application logic was changed.
+
+Scope note: the freeze above describes the Turn 06C documentation pass; Turn 07A later reopens
+a bounded, separately specified phase whose current offline evidence is 191 passing tests
+([turn-07a verification](docs/verification/turn-07a.md)). The external requirements above are unchanged.
 
 ## Turn 05B coding model handoff · 23 December 2026
 

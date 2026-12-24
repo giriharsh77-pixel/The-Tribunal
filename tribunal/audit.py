@@ -141,7 +141,12 @@ def verify_provider_request(observer: Optional[CallObserver], client: Any,
     if observer is None or not observer.request_payload or not observer.request_sha256:
         return None, "unavailable"
     payload = observer.request_payload
-    matched = payload.get("model") == getattr(client, "model", None)
+    # Role-based routing requests the participant's assigned model, which differs
+    # from the routed client's summary model; prefer the observer's expectation.
+    expected_model = getattr(observer, "expected_model", None) or getattr(
+        client, "model", None
+    )
+    matched = payload.get("model") == expected_model
     messages = payload.get("messages")
     if isinstance(messages, list) and len(messages) >= 2:
         try:
@@ -274,6 +279,10 @@ class TrialAudit:
         request_sha, verification = verify_provider_request(
             observer, client, system_sanitized, user_sanitized
         )
+        expected_model = getattr(observer, "expected_model", None) if observer else None
+        requested_model = str(expected_model) if expected_model else getattr(
+            client, "model", "?"
+        )
         entry = {
             "trial_id": self.trial_id,
             "call_id": call_id,
@@ -297,7 +306,10 @@ class TrialAudit:
             "prompt_variant": prompt_variant or (
                 "pack_review" if stage == "pack_review" else stage
             ),
-            "model": getattr(client, "model", "?"),
+            "model": requested_model,
+            "requested_model": requested_model,
+            "responding_model": getattr(observer, "responding_model", None) if observer else None,
+            "model_identity": getattr(observer, "model_identity", None) if observer else None,
             "provider": provider_name(client),
             "execution_mode": execution_mode(client),
             "generation_settings": effective_generation_settings(client, temperature),

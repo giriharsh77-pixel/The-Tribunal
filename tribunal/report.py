@@ -47,6 +47,37 @@ def render_case_report(results: dict) -> str:
         if isinstance(hashes, dict):
             L.append("- Prompt hashes recorded: yes (SHA-256 in results.json)")
     L.append("")
+    routing = results.get("model_routing")
+    if isinstance(routing, dict):
+        L.append("## Model routing (participant model assignment only)")
+        L.append("")
+        L.append(f"- Execution version: `{routing.get('execution_version')}`")
+        for participant, model in (routing.get("participant_models") or {}).items():
+            L.append(f"- {participant}: `{model}`")
+        L.append(
+            f"- Distinct participant models: {routing.get('distinct_participant_models')}"
+        )
+        L.append(
+            "- Reviewer model (separate, not a participant model): "
+            f"`{routing.get('reviewer_model')}`"
+        )
+        violations = routing.get("identity_violations") or []
+        L.append(
+            f"- Responding-model identity checks: "
+            f"{routing.get('identity_checked', 0)} call(s), {len(violations)} unexpected"
+        )
+        for violation in violations:
+            L.append(
+                f"  - {violation.get('participant')}: requested "
+                f"`{violation.get('requested_model')}`, responding "
+                f"`{violation.get('responding_model')}`"
+            )
+        L.append(
+            "- Case assets, profiles, prompts, evidence rules, validation, review, "
+            "repair and output formats are identical across versions; only the "
+            "participant model assignment differs."
+        )
+        L.append("")
     L.append("## Verification status")
     L.append("")
     L.append(

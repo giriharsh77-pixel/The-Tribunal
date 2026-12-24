@@ -61,7 +61,10 @@ artifacts without these files remain readable and are not silently reinterpreted
       "input_hash": "...",
       "prompt_version": "prompt version string",
       "prompt_variant": "advocate | full | no_questions | name_only | bare | pack_review",
-      "model": "configured model id",
+      "model": "requested model id",
+      "requested_model": "configured model id, or the participant-assigned model id on a routed run",
+      "responding_model": "provider-reported model id | null",
+      "model_identity": "identity object {participant, requested_model, responding_model, status} | null",
       "provider": "mock | openai_compatible | ...",
       "execution_mode": "mock | live",
       "generation_settings": {"temperature": 0.7, "max_tokens": 1800, "reasoning_effort": null},
@@ -77,6 +80,14 @@ artifacts without these files remain readable and are not silently reinterpreted
 hashes the sanitized request payload actually sent by `OpenAICompatClient`; verification is
 `matched` only when its model and system/user messages equal the captured context, otherwise
 `mismatch` (never reported as verified when unavailable).
+
+`requested_model` is the model the call asked for (the configured model, or the
+participant-assigned model on a routed Turn 07A run); `responding_model` is what the provider
+reported, or `null` when nothing was reported (mock/curated clients report no model, which is
+`unreported`, not a mismatch). `model_identity.status` is `match`, `mismatch`, `unreported` or
+`not_applicable`. A `mismatch` on a routed run is an identity violation recorded in
+`results.json` under `model_routing.identity_violations`, and by default the call is refused
+rather than accepted from an unassigned model.
 
 ### `call_log.jsonl`
 
@@ -95,7 +106,10 @@ incrementally:
   "started_at": "UTC ISO timestamp",
   "ended_at": "UTC ISO timestamp",
   "duration_ms": 123.4,
-  "model": "model id",
+  "model": "requested model id",
+  "requested_model": "configured model id, or the participant-assigned model id on a routed run",
+  "responding_model": "provider-reported model id | null",
+  "model_identity": "identity object {participant, requested_model, responding_model, status} | null",
   "provider": "mock | openai_compatible | ...",
   "execution_mode": "mock | live",
   "status": "success | provider_error",
