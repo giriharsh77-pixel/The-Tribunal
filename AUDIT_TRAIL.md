@@ -695,3 +695,12 @@ errors, no completed advocates or judges, and no known underlying provider cause
 Luna (`openai/gpt-5.6-luna`) added sanitized HTTP/status, timeout, empty-response, JSON,
 identity-safe and provider-category propagation without exposing response bodies or keys.
 No live diagnostic was executed.
+
+## Turn 08A diagnostic CLI correction
+
+Independent testing identified and corrected three CLI defects: diagnose accessed a
+nonexistent `provider` argument, routed through `PublicRoutedClient` without an explicit
+advocate route, and did not validate connectivity JSON or advocate schema output. The
+command now checks authorization before provider construction, uses the existing out-of-band
+`("advocate", "jon")` route, performs one protected request, and emits sanitized result
+metadata. GPT-5.6 Luna (`openai/gpt-5.6-luna`) added regression coverage; no live call ran.

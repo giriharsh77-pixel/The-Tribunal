@@ -139,3 +139,9 @@ Turn 08A added safe provider diagnostic categories, response metadata, configura
 free token/request/trial limits, and an operator-only single-request `diagnose` CLI. The
 reported deployed failure remains categorized as provider availability until a diagnostic
 response establishes a more specific cause.
+
+## Turn 08A diagnostic correction
+
+The diagnostic CLI now handles command-specific arguments correctly, routes through the
+existing public-free boundary with an explicit Jon Snow advocate route, validates returned
+JSON and advocate schema, and reports safe failure metadata. New diagnostics tests pass.

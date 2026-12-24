@@ -31,7 +31,7 @@ from .routing import (
 from .safeguards import assert_live_execution_allowed
 from .report import render_case_report, render_experiment_report
 from . import public_free, prompts
-from .llm import extract_json
+from .llm import extract_json, _routed
 
 
 def _slug(s: str) -> str:
@@ -177,7 +177,7 @@ def main(argv=None) -> int:
 
     # Preserve legacy local `.env` loading for live CLI usage only. Offline mock
     # commands and tests never read `.env`; Streamlit uses server Secrets instead.
-    if args.provider != "mock" and os.environ.get("TRIBUNAL_PROVIDER") != "mock":
+    if getattr(args, "provider", "mock") != "mock" and os.environ.get("TRIBUNAL_PROVIDER") != "mock":
         _load_dotenv()
 
     try:
@@ -192,21 +192,36 @@ def main(argv=None) -> int:
                 started = time.monotonic()
                 system = "Return JSON only with a short connectivity acknowledgement."
                 user = '{"diagnostic":"connectivity"}'
+                route = ("advocate", "jon")
                 if args.mode == "advocate":
                     system = prompts.advocate_system("jon", __import__("tribunal.profiles", fromlist=["ADVOCATES"]).ADVOCATES["jon"])
                     user = prompts.advocate_user()
                 try:
-                    raw = client.complete(system, user)
-                    parsed = extract_json(raw) if args.mode == "advocate" else None
+                    with _routed(route):
+                        raw = client.complete(system, user)
+                    parsed = extract_json(raw)
+                    schema_errors = []
+                    if args.mode == "advocate":
+                        from .validate import validate_advocate
+                        schema_errors, _ = validate_advocate(parsed)
                     payload = {"status": "ok", "requested_model": settings.model,
-                               "content_exists": bool(raw), "json_valid": parsed is not None if args.mode == "advocate" else None,
+                               "content_exists": bool(raw), "json_valid": True,
+                               "schema_valid": not schema_errors if args.mode == "advocate" else None,
+                               "schema_errors": schema_errors if args.mode == "advocate" else [],
                                "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
                                "failure_category": None}
                 except LLMError as exc:
                     payload = {"status": "failed", "requested_model": settings.model,
                                "content_exists": False, "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
                                "failure_category": getattr(exc, "category", "provider_error"),
+                               "json_valid": False, "schema_valid": False if args.mode == "advocate" else None,
                                "diagnostics": getattr(exc, "diagnostics", {})}
+                except (ValueError, TypeError, KeyError) as exc:
+                    payload = {"status": "failed", "requested_model": settings.model,
+                               "content_exists": True, "response_duration_ms": round((time.monotonic() - started) * 1000, 3),
+                               "failure_category": "invalid_response_json", "json_valid": False,
+                               "schema_valid": False if args.mode == "advocate" else None,
+                               "diagnostics": {}}
             print(json.dumps(payload, sort_keys=True))
             return 0 if payload["status"] == "ok" else 1
         if args.cmd == "run":

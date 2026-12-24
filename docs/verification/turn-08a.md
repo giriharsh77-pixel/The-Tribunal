@@ -16,3 +16,13 @@ requires explicit authorization, one fixed free model, and one request; it was n
 
 The genuine deployed failure remains unresolved at root-cause level. Browser verification,
 live diagnostics, and deployment were not performed.
+
+## Diagnostic CLI correction results
+
+- New diagnostic tests: **3 passed**
+- Complete offline suite after correction: **267 passed**
+- Critical Ruff check: **passed**
+- `git diff --check`: **passed**
+
+The CLI was verified only against mocked HTTP. No live diagnostic, secret access, paid
+request, deployment, commit, or push was performed.

@@ -9,3 +9,12 @@ policy failure.
 Corrections include sanitized category propagation, safe response metadata, configurable
 public-free token/request/trial limits, and an explicit one-request diagnostic CLI. No live
 calls, secrets, paid requests, deployment, commit, or push were performed.
+
+## Diagnostic CLI correction
+
+Independent runtime testing found that `diagnose` incorrectly accessed `args.provider` and
+that its routed client lacked an out-of-band advocate route. Both were corrected without
+adding routing metadata to prompts. Connectivity now validates JSON; advocate mode validates
+the strict existing advocate schema; malformed output is handled safely. New tests verify
+explicit authorization, one mocked request, routing, schema validity, and credential
+redaction.

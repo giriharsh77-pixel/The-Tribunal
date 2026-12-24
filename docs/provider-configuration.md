@@ -250,3 +250,7 @@ Optional server-side settings are validated and conservative by default:
 These settings do not disable call ceilings, rate limits, cooldowns, concurrency limits,
 zero-price enforcement, or fixed free-model validation. They never cause automatic paid
 fallback or routing.
+
+The diagnostic command requires `--confirm-live` before loading public configuration or
+constructing a client. It accepts only the fixed free model configured for the public lane;
+there is no paid fallback or automatic routing.
