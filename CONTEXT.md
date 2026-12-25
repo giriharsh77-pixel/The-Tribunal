@@ -158,3 +158,9 @@ Structured JSON mode and reasoning settings now resolve only through the `TRIBUN
 prefix, and serialized payload tests verify the actual OpenRouter request. Advocate prompts
 now state complete cardinality and field contracts; strict Jon validation remains mandatory.
 The three live diagnostic outcomes remain accurately classified without fabricated content.
+
+## Turn 08D status
+
+Admission prompts now distinguish profile-only instructions from evidence-backed admissions,
+with explicit citation requirements and no invented substantive examples. Validator feedback
+identifies admission IDs, paths, basis, and required correction while remaining strict.

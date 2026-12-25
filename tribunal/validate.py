@@ -203,15 +203,22 @@ def validate_advocate(o: Dict[str, Any], key: str = "", strict: bool = False) ->
                     errors.append(f"admission {i} needs a non-empty 'admission' string.")
                     continue
                 basis = admission.get("basis", "agreed_fact")
+                label = f"admission[{i}] id={admission.get('id', '<missing>')!r}"
                 if basis in ("role_profile_instruction", "role_profile_admission",
                              "profile_instruction"):
                     # Profile-mandated admissions are role instructions, not independent
                     # evidence; they may carry no fact id rather than an unrelated one.
                     facts = admission.get("facts", [])
                     if facts != []:
-                        errors.append(f"admission {i}: a profile-only instruction needs empty 'facts'.")
+                        errors.append(f"{label}.facts: basis={basis!r} requires citations=[]; "
+                                      "profile-only instructions prohibit borrowed fact IDs.")
                 elif basis in ("agreed_fact", "inference", "prediction", "counterfactual"):
-                    _check_fact_list(admission.get("facts"), f"admission {i}", errors)
+                    if not admission.get("facts"):
+                        errors.append(f"{label}.facts: basis={basis!r} requires at least one relevant F1–F8 ID.")
+                    before = len(errors)
+                    _check_fact_list(admission.get("facts"), f"{label}.facts", errors)
+                    if len(errors) == before and not admission.get("facts"):
+                        errors.append(f"{label}.facts: basis={basis!r} requires at least one relevant F1–F8 ID.")
                 else:
                     errors.append(
                         f"admission {i} has unknown evidence basis {basis!r}; use "

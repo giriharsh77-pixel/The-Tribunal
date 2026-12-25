@@ -12,7 +12,7 @@ from .facts import render_charge_sheet
 from .profiles import ADMISSION_CONCESSIONS
 from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-08c-v1"
+PROMPT_VERSION = "turn-08d-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -27,12 +27,22 @@ ADVOCATE_SCHEMA = """{
   "closing": "120 words or fewer. Argue your side. Leave the verdict to the judges.",
   "tone": "your assigned tone, briefly stated",
   "admissions": [
-    {"id": "one exact profile admission id from the contract above", "admission": "each mandatory admission from your profile, stated honestly", "facts": ["F2"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
+    {"id": "one exact profile admission id from the contract above", "admission": "honest concession", "facts": ["relevant F1..F8 ids"], "basis": "agreed_fact | role_profile_instruction | inference | prediction | counterfactual"}
   ],
   "open_questions": [
     {"name": "Urgency", "response": "your position on this open question", "facts": ["F2"]}
   ]
 }"""
+
+ADMISSION_DECISION_TABLE = """ADMISSION BASIS TABLE:
+- role_profile_instruction: facts MUST be exactly []; never borrow a factual citation.
+- agreed_fact: facts MUST contain at least one relevant F1–F8 ID.
+- inference, prediction, counterfactual: facts MUST contain at least one genuinely supporting
+  F1–F8 ID, and label that inference, prediction, or counterfactual explicitly.
+Valid structural examples only:
+{"id":"example_id","admission":"profile-required concession","basis":"role_profile_instruction","facts":[]}
+{"id":"example_id","admission":"record-supported concession","basis":"agreed_fact","facts":["F2"]}
+Examples are structural only and do not prescribe substantive answers or fact assignments."""
 
 JUDGE_SCHEMA = """{
   "verdict": "JUSTIFIED or NOT JUSTIFIED (exactly one of these two strings)",
@@ -108,6 +118,7 @@ YOU MUST NOT: {p['must_not']}
 
 PROFILE ADMISSION CONTRACT (each id appears exactly once and carries exactly this concession; state the concession honestly in your own words and keep the id attached to it):
 {concession_block}
+{ADMISSION_DECISION_TABLE}
 OUTPUT SCHEMA:
 {ADVOCATE_SCHEMA}"""
 
@@ -122,6 +133,11 @@ The argument must contain exactly three objects, each with a non-empty point and
 list. strongest_against must contain statement and answer. Include explicit doubt and a
 closing of at most 120 words. Include every mandatory admission ID exactly once and all
 six agreed open questions exactly once. Do not omit fields or invent defaults.
+{ADMISSION_DECISION_TABLE}
+Before returning, silently verify every mandatory ID appears exactly once, every basis is
+valid, profile-only admissions have facts [], evidence-backed admissions have relevant
+fact IDs, irrelevant citations are absent, predictions/inferences are labeled, all eight
+top-level fields remain present, and all six questions are answered.
 
 Use this complete structural shape (values must be your own case analysis):
 {ADVOCATE_SCHEMA}

@@ -720,3 +720,12 @@ JSON mode enabled produced valid JSON rejected for missing argument, strongest_a
 doubt, and closing. Turn 08C corrected prefixed setting resolution, strengthened the
 advocate/judge output contracts, and retained strict application validation. GPT-5.6 Luna
 (`openai/gpt-5.6-luna`) performed the correction; no new live call was made.
+
+## Turn 08D admission contract reliability
+
+Two genuine Nemotron advocate diagnostics at 8192 tokens with reasoning and forced JSON
+mode disabled returned complete JSON but repeated strict admission errors: admission 2
+borrowed facts for a profile-only instruction and admission 5 lacked required evidence
+facts. Turn 08D added an explicit admission basis table, profile-stable guidance, silent
+self-checks, and exact admission-path validation feedback. GPT-5.6 Luna (`openai/gpt-5.6-luna`)
+performed this focused correction; no live call was made.
