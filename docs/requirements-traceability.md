@@ -129,3 +129,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 08A — live failure diagnostics
 
 | Turn 08A | Sanitized provider failure propagation and bounded public-free settings | `tribunal/llm.py`, `tribunal/public_free.py`, `tribunal/pipeline.py`, `tribunal/cli.py` | Existing public-free and runtime-audit tests; full offline suite | Implemented and verified offline; no live root cause claimed | Live diagnostic and browser verification outstanding |
+
+### Turn 08E — reviewer reliability
+
+| Turn 08E | Violation-only reviewer contract and structured targeted repair | `tribunal/prompts.py`, `tribunal/pipeline.py` | `tests/test_turn08e_review_reliability.py`, existing review/repair suites | Implemented and verified offline; historical string format remains readable | Genuine live reviewer behavior remains unverified |

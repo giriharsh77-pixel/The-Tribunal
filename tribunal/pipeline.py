@@ -169,10 +169,13 @@ def _repair_paths(draft, review_output):
     paths = []
     for findings in review_output.values():
         for finding in findings:
-            parts = [part.strip() for part in finding.split("|")]
-            if len(parts) != 5 or not all(parts):
-                return []
-            path = parts[0]
+            if isinstance(finding, dict):
+                path = finding.get("path")
+            else:
+                parts = [part.strip() for part in finding.split("|")]
+                path = parts[0] if len(parts) == 5 and all(parts) else None
+            if not path:
+                continue
             try:
                 _repair_field(draft, path)
             except (ValueError, KeyError, IndexError):
@@ -332,6 +335,8 @@ def call_with_validation(
             # Sanitizing raw JSON text before parsing could alter string content/quotes.
             parsed = extract_json(raw_original)
             obj = sanitize_value(parsed)
+            if stage == "pack_review":
+                obj = _normalize_review_output(obj)
             if repair_paths:
                 if set(obj) != set(repair_paths):
                     raise ValueError("Return exactly the requested replacement paths.")
@@ -541,9 +546,37 @@ def _validate_review(review: dict) -> Tuple[List[str], List[str]]:
     if set(review) != {"evidence", "role", "required_output"}:
         return ["Review must cover evidence, role and required_output."], []
     for category, findings in review.items():
-        if not isinstance(findings, list) or not all(isinstance(f, str) and f.strip() for f in findings):
+        if not isinstance(findings, list):
             return [f"{category} must be an array of non-empty findings."], []
+        for finding in findings:
+            if isinstance(finding, dict):
+                required = {"category", "path", "claim", "evidence", "explanation", "correction"}
+                if set(finding) != required or not all(isinstance(finding[k], str) and finding[k].strip()
+                                                       for k in required):
+                    return [f"{category} contains a malformed actionable finding."], []
+            elif not isinstance(finding, str) or not finding.strip():
+                return [f"{category} contains a malformed finding."], []
     return [], []
+
+
+def _normalize_review_output(review):
+    """Drop explicit non-violations; retain legacy strings and structured findings."""
+    if not isinstance(review, dict):
+        return review
+    normalized = {}
+    for category, findings in review.items():
+        if not isinstance(findings, list):
+            normalized[category] = findings
+            continue
+        kept = []
+        for finding in findings:
+            text = finding if isinstance(finding, str) else ""
+            lowered = text.strip().lower()
+            if lowered in {"none", "acceptable; no change needed", "acceptable", "no change needed"}:
+                continue
+            kept.append(finding)
+        normalized[category] = kept
+    return normalized
 
 
 def run_advocate(client, key: str, max_retries: int = 2,

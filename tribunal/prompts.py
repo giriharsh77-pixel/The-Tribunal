@@ -12,7 +12,7 @@ from .facts import render_charge_sheet
 from .profiles import ADMISSION_CONCESSIONS
 from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-08d-v1"
+PROMPT_VERSION = "turn-08e-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -261,7 +261,10 @@ output field. Deterministic warnings supplied with the assignment are leads to v
 proof. Do not claim deterministic checks establish semantic truth. For each failure identify
 its location and explain the correction needed. Return JSON with exactly these three keys:
 {"evidence": [], "role": [], "required_output": []}
-Each array contains specific failures as strings. Leave an array empty only if its checks pass.
+Each array contains actionable violations only. Each violation must be an object with exactly
+these fields: category, path, claim, evidence, explanation, correction. Leave an array empty
+when checks pass. Never report acceptable, compliant, stylistic, optional, or "none"
+observations as violations; every reported violation must include a required correction.
 Review the entire draft afresh on every attempt. For advocates inspect position, all three
 argument points, strongest_against.statement, strongest_against.answer, doubt, closing and tone.
 Match every mandatory admission to admissions; check its wording, basis and facts separately.

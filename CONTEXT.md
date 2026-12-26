@@ -164,3 +164,10 @@ The three live diagnostic outcomes remain accurately classified without fabricat
 Admission prompts now distinguish profile-only instructions from evidence-backed admissions,
 with explicit citation requirements and no invented substantive examples. Validator feedback
 identifies admission IDs, paths, basis, and required correction while remaining strict.
+
+## Turn 08E status
+
+Reviewer output now distinguishes actionable violations from successful observations.
+Structured findings require category, path, claim, evidence, explanation, and correction.
+Explicit non-violations are removed before review decisions; malformed reviewer output
+remains fail-closed. Historical string artifacts remain readable.

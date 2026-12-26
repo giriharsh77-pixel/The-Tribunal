@@ -729,3 +729,13 @@ borrowed facts for a profile-only instruction and admission 5 lacked required ev
 facts. Turn 08D added an explicit admission basis table, profile-stable guidance, silent
 self-checks, and exact admission-path validation feedback. GPT-5.6 Luna (`openai/gpt-5.6-luna`)
 performed this focused correction; no live call was made.
+
+## Turn 08E reviewer reliability
+
+The failed deployed Version 1 audit showed successful reviewer observations placed inside
+rejection arrays, including `none`, `acceptable; no change needed`, and correction `none`.
+Turn 08E makes reviewer contracts violation-only, supports validated structured findings,
+filters explicit non-violations, and preserves fail-closed behavior for malformed output.
+Targeted repair paths now accept validated structured nested paths while retaining legacy
+pipe-format compatibility. GPT-5.6 Luna (`openai/gpt-5.6-luna`) performed the offline
+correction; no live calls were made.

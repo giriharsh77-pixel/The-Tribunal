@@ -438,3 +438,10 @@ include authentication, credits, model identifier, request, policy, rate limit, 
 HTTP server, network, timeout, malformed/empty response, token exhaustion, identity mismatch,
 and validation rejection. Public-free administrators may configure token budget, request
 (timeout 1–120 seconds), and trial timeout (1–600 seconds) within validated bounds.
+
+## Turn 08E — reviewer and targeted-repair reliability
+
+Reviewers must return actionable violations only. Structured findings use exact paths and
+required corrections; malformed or contradictory review output is not approval. Explicit
+successful observations are not violations. Targeted corrections preserve unaffected fields,
+revalidate the complete draft, and require a fresh review under existing shared call limits.
