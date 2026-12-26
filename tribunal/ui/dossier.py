@@ -78,6 +78,19 @@ def _submit_charge_sheet(sheet, method: str) -> None:
     st.session_state["_charge_sheet_errors"] = []
 
 
+def _invalidate_charge_sheet() -> None:
+    st.session_state.charge_sheet_submission = None
+    st.session_state["_charge_sheet_errors"] = []
+    st.session_state.live_confirmed = False
+    st.session_state.confirm_live = False
+    st.session_state.confirm_free = False
+    st.session_state["_charge_sheet_upload_fingerprint"] = None
+
+
+def _charge_sheet_method_changed() -> None:
+    _invalidate_charge_sheet()
+
+
 
 def render_dossier() -> None:
     st.markdown('<div class="tribunal-eyebrow">Case Dossier</div>', unsafe_allow_html=True)
@@ -153,7 +166,7 @@ def render_dossier() -> None:
     st.caption("Use the official case sheet or upload the same agreed-format JSON template. "
                "Submission is validated before academic execution; no provider call occurs.")
     method = st.radio("Charge-sheet input", ["Use official Jon Snow charge sheet", "Upload JSON"],
-                      key="charge_sheet_method")
+                      key="charge_sheet_method", on_change=_charge_sheet_method_changed)
     if method.startswith("Use"):
         st.download_button("Download official JSON template",
                            json.dumps(official_charge_sheet(), indent=2),
@@ -165,7 +178,13 @@ def render_dossier() -> None:
         uploaded = st.file_uploader("Upload agreed-format JSON charge sheet",
                                     type=["json"], key="charge_sheet_upload")
         if uploaded is not None:
+            fingerprint = (uploaded.name, uploaded.size)
+            if fingerprint != st.session_state.get("_charge_sheet_upload_fingerprint"):
+                if st.session_state.get("_charge_sheet_upload_fingerprint") is not None:
+                    _invalidate_charge_sheet()
+                st.session_state["_charge_sheet_upload_fingerprint"] = fingerprint
             if uploaded.size > MAX_UPLOAD_BYTES:
+                _invalidate_charge_sheet()
                 st.error("Charge sheet exceeds the 256 KB upload limit.")
             else:
                 try:
@@ -174,12 +193,12 @@ def render_dossier() -> None:
                     if st.button("Validate and submit charge sheet", key="submit_uploaded_charge_sheet"):
                         _submit_charge_sheet(parsed, "uploaded_json")
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+                    _invalidate_charge_sheet()
                     st.error(f"Invalid charge-sheet JSON: {exc}")
     if st.button("Reset to official charge sheet", key="reset_charge_sheet"):
-        st.session_state.charge_sheet_submission = None
-        st.session_state["_charge_sheet_errors"] = []
-        st.session_state["charge_sheet_method"] = "Use official Jon Snow charge sheet"
-        st.session_state["charge_sheet_upload"] = None
+        _invalidate_charge_sheet()
+        st.session_state["_charge_sheet_reset_pending"] = True
+        st.rerun()
     errors = st.session_state.get("_charge_sheet_errors") or []
     for error in errors:
         st.error(error)

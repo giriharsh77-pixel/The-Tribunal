@@ -190,3 +190,9 @@ Case Dossier now provides explicit official/uploaded charge-sheet submission wit
 validation, preview, template download, reset, and SHA-256 submission metadata. This is an
 application workflow enhancement; the professor's mandated case content remains sourced
 from `tribunal/facts.py`.
+
+## Turn 09B.1 status
+
+Charge-sheet submission is now fail-closed at backend execution: only a valid TRB-JS-001
+submission with the canonical content hash can enter academic provider setup. UI reset and
+replacement-input transitions clear stale submission and live confirmation state.

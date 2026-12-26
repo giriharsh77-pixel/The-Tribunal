@@ -459,3 +459,9 @@ The professor-mandated user submission step is implemented as an application wor
 The JSON representation is an implementation choice, not a claim about the course format.
 Only the canonical TRB-JS-001 sheet is accepted for academic execution; uploaded content
 is validated and never treated as executable instructions.
+
+## Turn 09B.1 enforcement
+
+Academic execution requires a valid submitted charge-sheet record matching the canonical
+TRB-JS-001 content hash before provider construction. Submission changes invalidate stale
+confirmation; reset is a UI-only state transition and preserves completed trial evidence.

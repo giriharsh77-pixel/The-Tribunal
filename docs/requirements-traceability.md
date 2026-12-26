@@ -141,3 +141,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 09A — explicit case submission
 
 | Turn 09A | User submits validated official charge sheet before configuration | `tribunal/charge_sheet.py`, `tribunal/ui/dossier.py` | `tests/test_turn09a_charge_sheet.py` and existing AppTests | Implemented offline; submission metadata and canonical hash recorded | Durable persistence and live deployment verification remain outside this turn |
+
+### Turn 09B.1 — submission enforcement
+
+| Turn 09B.1 | Safe reset, stale-submission invalidation and backend canonical-hash gate | `tribunal/ui/dossier.py`, `tribunal/ui/state.py` | charge-sheet tests and readiness regression | Implemented offline; durable persistence remains deferred | Full provenance propagation remains deferred |

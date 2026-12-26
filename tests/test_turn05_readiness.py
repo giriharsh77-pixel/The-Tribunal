@@ -313,6 +313,7 @@ def test_authenticated_operator_executes_mocked_live_http_path(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "gemini-test-model")
 
     at = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+    at.button(key="submit_official_charge_sheet").click().run()
     at.radio(key="nav").set_value("Live Courtroom").run()
     at.radio(key="provider_choice").set_value("Live provider").run()
     at.checkbox(key="confirm_live").check().run()

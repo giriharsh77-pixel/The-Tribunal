@@ -763,3 +763,10 @@ Turn 09A adds explicit charge-sheet submission without duplicating official fact
 workflow accepts the canonical official sheet or validates an agreed-format JSON upload,
 rejecting altered facts/instructions and recording a submission hash. No live calls,
 credentials, deployments, commits or pushes were used.
+
+## Turn 09B.1 submission integration
+
+Corrected Streamlit reset and stale-submission handling: method changes, replacement upload
+changes, malformed/oversized uploads and reset clear active submission and confirmations
+without deleting trial history. Academic execution validates the submitted canonical case
+hash before provider construction. No live calls were made.

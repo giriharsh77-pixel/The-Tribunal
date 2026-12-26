@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from ..charge_sheet import canonical_json, official_charge_sheet
 import json
 import os
 import threading
@@ -321,7 +322,14 @@ def execute_trial(provider: str, *, confirmed: bool = False,
     state = st.session_state
     if state.get("_trial_in_progress"):
         return False
-    if provider != "mock" and not state.get("charge_sheet_submission"):
+    submission = state.get("charge_sheet_submission")
+    expected_hash = __import__("hashlib").sha256(canonical_json(official_charge_sheet())).hexdigest()
+    if provider != "mock" and (
+        not isinstance(submission, dict)
+        or submission.get("case_id") != "TRB-JS-001"
+        or submission.get("validation_status") != "valid"
+        or submission.get("charge_sheet_sha256") != expected_hash
+    ):
         state.error = "Submit and validate the charge sheet in Case Dossier before execution."
         state.error_category = "submission_required"
         state.trial_status = "failed"
