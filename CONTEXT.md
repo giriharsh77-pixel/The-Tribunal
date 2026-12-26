@@ -177,3 +177,9 @@ remains fail-closed. Historical string artifacts remain readable.
 Historical replay correction: normalization now parses complete legacy pipe findings,
 handles trailing separators, and distinguishes affirmative success from ambiguous `none`.
 No unresolved reviewer finding is silently approved.
+
+## Turn 08F status
+
+Reviewer normalization no longer uses unrestricted compliance substrings. Repair planning
+keeps valid paths despite malformed siblings, rejects broad/protected paths, deduplicates,
+and prefers narrower paths. Ambiguous and unresolved review findings remain fail-closed.

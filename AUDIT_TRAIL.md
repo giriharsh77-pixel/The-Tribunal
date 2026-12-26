@@ -747,3 +747,12 @@ because full legacy pipe-format entries were not parsed before classification. T
 contract now has one structured format, while application compatibility parses legacy entries,
 removes only affirmative successful observations, and retains ambiguous or contradictory
 findings fail-closed. GPT-5.6 Luna performed this focused correction offline.
+
+## Turn 08F final reviewer correction
+
+Independent replay identified unsafe substring classification (`unacceptable` and
+`irrelevant citation`) and repair planning that erased all valid paths when one historical
+path was invalid. Turn 08F uses exact affirmative compliance classifications and preserves
+safe existing leaf/list paths while retaining unresolved findings fail-closed. The previous
+live Version 1 trial remains: 20 successful provider responses, Jon approved, three
+advocates rejected, zero judges executed.

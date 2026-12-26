@@ -176,15 +176,18 @@ def _repair_paths(draft, review_output):
                 path = parts[0] if len(parts) == 5 and all(parts) else None
             if not path:
                 continue
+            if path.endswith("/id") or "/id/" in path:
+                continue
             try:
                 _repair_field(draft, path)
             except (ValueError, KeyError, IndexError):
-                return []
+                continue
             paths.append(path)
-    # A facts list and a member of that list cannot both be replaced atomically.
-    if any(child.startswith(parent + "/") for parent in paths for child in paths):
-        return []
-    return list(dict.fromkeys(paths))
+    unique = list(dict.fromkeys(paths))
+    # Prefer the narrower leaf/list path; a parent object is never guessed into a child.
+    return [path for path in unique
+            if not any(other != path and other.startswith(path.rstrip("/") + "/")
+                       for other in unique)]
 
 
 def _preserves_sections(previous, revised):
@@ -573,25 +576,19 @@ def _normalize_review_output(review):
             if isinstance(finding, dict):
                 correction = str(finding.get("correction", "")).strip().lower()
                 explanation = str(finding.get("explanation", "")).strip().lower()
-                if correction in {"none", "no change needed"} and (
-                    explanation in {"acceptable", "compliant", "no violation", "passes"}
-                    or "no change needed" in explanation
-                ):
+                if correction in {"none", "no change needed"} and _affirmative_observation(explanation):
                     continue
                 kept.append(finding)
                 continue
             text = str(finding).strip()
             lowered = text.lower().rstrip("|").strip()
-            if lowered.endswith("acceptable; no change needed") or lowered.endswith("no change needed"):
+            if lowered.endswith("acceptable; no change needed") and _affirmative_observation(lowered):
                 continue
             parts = [part.strip() for part in text.rstrip("|").split("|", 4)]
             if len(parts) == 5 and all(parts):
                 correction = parts[4].lower()
                 explanation = parts[3].lower()
-                if correction in {"none", "no change needed"} and (
-                    "acceptable" in explanation or "relevant" in explanation
-                    or "compliant" in explanation
-                ):
+                if correction in {"none", "no change needed"} and _affirmative_observation(explanation):
                     continue
                 kept.append({
                     "category": category, "path": parts[0], "claim": parts[1],
@@ -602,6 +599,17 @@ def _normalize_review_output(review):
                 kept.append(finding)
         normalized[category] = kept
     return normalized
+
+
+def _affirmative_observation(text: str) -> bool:
+    """Recognize only explicit compliance language, never substring fragments."""
+    value = " ".join(str(text).lower().split()).strip(" .;:")
+    if any(word in value.split() for word in ("unacceptable", "irrelevant", "noncompliant", "inadequate")):
+        return False
+    return value in {
+        "acceptable", "compliant", "no violation", "passes",
+        "acceptable; no change needed", "no change needed",
+    } or value.startswith("citations relevant to ")
 
 
 def run_advocate(client, key: str, max_retries: int = 2,

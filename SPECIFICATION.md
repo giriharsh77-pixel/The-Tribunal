@@ -445,3 +445,10 @@ Reviewers must return actionable violations only. Structured findings use exact 
 required corrections; malformed or contradictory review output is not approval. Explicit
 successful observations are not violations. Targeted corrections preserve unaffected fields,
 revalidate the complete draft, and require a fresh review under existing shared call limits.
+
+## Turn 08F — final reviewer correction
+
+Reviewer success classification requires explicit affirmative language and cannot be inferred
+from substrings. Targeted repair planning preserves safe existing editable leaf/list paths,
+rejects nonexistent, broad, protected, duplicate, or overlapping paths, and never converts
+unresolved objections into approval.

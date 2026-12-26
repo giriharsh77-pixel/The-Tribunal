@@ -133,3 +133,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 08E — reviewer reliability
 
 | Turn 08E | Violation-only reviewer contract and structured targeted repair | `tribunal/prompts.py`, `tribunal/pipeline.py` | `tests/test_turn08e_review_reliability.py`, existing review/repair suites | Implemented and verified offline; historical string format remains readable | Genuine live reviewer behavior remains unverified |
+
+### Turn 08F — final reviewer correction
+
+| Turn 08F | Safe reviewer classification and partial repair planning | `tribunal/pipeline.py`, `tribunal/prompts.py` | `tests/test_turn08e_review_reliability.py` plus full suite | Implemented and verified offline; legacy parsing retained | Historical ZIP replay and live full completion remain unverified |

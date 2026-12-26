@@ -265,6 +265,12 @@ Each array contains actionable violations only. Each violation must be an object
 these fields: category, path, claim, evidence, explanation, correction. Leave an array empty
 when checks pass. Never report acceptable, compliant, stylistic, optional, or "none"
 observations as violations; every reported violation must include a required correction.
+Every reported path must be an existing editable leaf or facts list in the supplied draft,
+using zero-based indexes. Valid examples include /argument/0/point, /argument/0/facts,
+/admissions/0/admission, /admissions/0/facts, /admissions/0/basis, /open_questions/0/response,
+/strongest_against/answer, /doubt, and /closing. Never return broad parent paths such as
+/argument, /admissions, /admissions/0, /open_questions/1, or /strongest_against; verify each
+path against the current draft before reporting it.
 Review the entire draft afresh on every attempt. For advocates inspect position, all three
 argument points, strongest_against.statement, strongest_against.answer, doubt, closing and tone.
 Match every mandatory admission to admissions; check its wording, basis and facts separately.
