@@ -560,7 +560,7 @@ def _validate_review(review: dict) -> Tuple[List[str], List[str]]:
 
 
 def _normalize_review_output(review):
-    """Drop explicit non-violations; retain legacy strings and structured findings."""
+    """Normalize structured/legacy findings and drop only explicit successes."""
     if not isinstance(review, dict):
         return review
     normalized = {}
@@ -570,11 +570,36 @@ def _normalize_review_output(review):
             continue
         kept = []
         for finding in findings:
-            text = finding if isinstance(finding, str) else ""
-            lowered = text.strip().lower()
-            if lowered in {"none", "acceptable; no change needed", "acceptable", "no change needed"}:
+            if isinstance(finding, dict):
+                correction = str(finding.get("correction", "")).strip().lower()
+                explanation = str(finding.get("explanation", "")).strip().lower()
+                if correction in {"none", "no change needed"} and (
+                    explanation in {"acceptable", "compliant", "no violation", "passes"}
+                    or "no change needed" in explanation
+                ):
+                    continue
+                kept.append(finding)
                 continue
-            kept.append(finding)
+            text = str(finding).strip()
+            lowered = text.lower().rstrip("|").strip()
+            if lowered.endswith("acceptable; no change needed") or lowered.endswith("no change needed"):
+                continue
+            parts = [part.strip() for part in text.rstrip("|").split("|", 4)]
+            if len(parts) == 5 and all(parts):
+                correction = parts[4].lower()
+                explanation = parts[3].lower()
+                if correction in {"none", "no change needed"} and (
+                    "acceptable" in explanation or "relevant" in explanation
+                    or "compliant" in explanation
+                ):
+                    continue
+                kept.append({
+                    "category": category, "path": parts[0], "claim": parts[1],
+                    "evidence": parts[2], "explanation": parts[3],
+                    "correction": parts[4],
+                })
+            else:
+                kept.append(finding)
         normalized[category] = kept
     return normalized
 

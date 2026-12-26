@@ -739,3 +739,11 @@ filters explicit non-violations, and preserves fail-closed behavior for malforme
 Targeted repair paths now accept validated structured nested paths while retaining legacy
 pipe-format compatibility. GPT-5.6 Luna (`openai/gpt-5.6-luna`) performed the offline
 correction; no live calls were made.
+
+## Turn 08E continuation
+
+Independent replay showed the first normalization removed zero of the historical findings
+because full legacy pipe-format entries were not parsed before classification. The reviewer
+contract now has one structured format, while application compatibility parses legacy entries,
+removes only affirmative successful observations, and retains ambiguous or contradictory
+findings fail-closed. GPT-5.6 Luna performed this focused correction offline.

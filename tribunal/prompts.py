@@ -283,8 +283,6 @@ Allow a grounded, explicitly labeled inference or moral
 judgment even if you disagree; check its factual premises. Do not demand proof of a
 conditional forecast as though it were a statement of fact.
 Keep each finding brief: quote only the affected clause, not the full draft.
-For each finding give one string in this exact five-part format (repeat a path if necessary):
-/argument/0/point | quoted problematic claim | relevant evidence or assignment | reason for rejection | correction type
 Use a zero-based slash path to the smallest affected field; identify its facts field separately
 if its citations also need correction. Use / for a missing field or cross-cutting issue
 that cannot safely be fixed at a single existing field. Do not prescribe a verdict."""

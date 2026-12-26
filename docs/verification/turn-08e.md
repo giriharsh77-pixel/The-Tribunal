@@ -9,3 +9,10 @@ The deployed failure evidence is recorded honestly. Offline tests cover successf
 observations, `none` corrections, structured findings, nested repair paths, malformed review
 output, and legacy compatibility. Full seven-participant live completion remains unverified;
 no live calls or credentials were used.
+
+## Continuation correction
+
+Representative historical legacy findings now classify as follows: full affirmative
+successes are removed; standalone or ambiguous `none` remains unresolved; genuine violations
+remain actionable even when their correction text contains `none`; trailing separators are
+accepted safely. Structured nested paths remain available for targeted repair.

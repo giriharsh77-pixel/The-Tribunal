@@ -171,3 +171,9 @@ Reviewer output now distinguishes actionable violations from successful observat
 Structured findings require category, path, claim, evidence, explanation, and correction.
 Explicit non-violations are removed before review decisions; malformed reviewer output
 remains fail-closed. Historical string artifacts remain readable.
+
+## Turn 08E continuation
+
+Historical replay correction: normalization now parses complete legacy pipe findings,
+handles trailing separators, and distinguishes affirmative success from ambiguous `none`.
+No unresolved reviewer finding is silently approved.

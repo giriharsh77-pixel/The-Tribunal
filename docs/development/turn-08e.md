@@ -9,3 +9,10 @@ The reviewer prompt now requests actionable violations only with structured fiel
 non-violations are filtered, malformed findings fail closed, and structured nested repair
 paths are supported alongside historical pipe-format findings. No quotas were increased and
 no live provider or credentials were used.
+
+## Continuation correction
+
+The contradictory legacy output sentence was removed from the reviewer prompt. Legacy
+five-part findings are parsed into components before classification, with affirmative
+success required for removal. Ambiguous `none` findings remain fail-closed, and structured
+findings preserve validated nested repair paths.
