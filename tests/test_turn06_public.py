@@ -121,6 +121,7 @@ def test_public_ui_http_and_bundle(monkeypatch, status):
 
     with patch.object(public_free, "HTTPSConnection", Connection):
         at = AppTest.from_file(APP, default_timeout=30).run()
+        at.button(key="submit_official_charge_sheet").click().run()
         at.radio(key="nav").set_value("Live Courtroom").run()
         at.radio(key="provider_choice").set_value("Public free-only live").run()
         assert at.button(key="run_free").disabled

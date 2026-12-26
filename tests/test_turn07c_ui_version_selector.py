@@ -76,6 +76,7 @@ def _run_free_public(monkeypatch, settings=SETTINGS):
     monkeypatch.setattr(state_mod, "server_secrets", lambda: settings)
     with patch.object(public_free, "HTTPSConnection", _Connection):
         at = AppTest.from_file(APP, default_timeout=30).run()
+        at.button(key="submit_official_charge_sheet").click().run()
         at.radio(key="nav").set_value("Live Courtroom").run()
         at.radio(key="provider_choice").set_value("Public free-only live").run()
         at.checkbox(key="confirm_free").check().run()
@@ -241,6 +242,7 @@ def test_multi_version_propagates_seven_models():
     monkeypatch.setattr(state_mod, "server_secrets", lambda: MULTI_SETTINGS)
     with patch.object(public_free, "HTTPSConnection", _Connection):
         at = AppTest.from_file(APP, default_timeout=30).run()
+        at.button(key="submit_official_charge_sheet").click().run()
         at.radio(key="nav").set_value("Live Courtroom").run()
         at.radio(key="provider_choice").set_value("Public free-only live").run()
         at.radio(key="execution_version_ui").set_value("Version 2 — Seven distinct LLMs").run()
@@ -273,6 +275,7 @@ def test_switching_version_without_provider_calls():
 
     with patch.object(public_free, "HTTPSConnection", CountingConnection):
         at = AppTest.from_file(APP, default_timeout=30).run()
+        at.button(key="submit_official_charge_sheet").click().run()
         at.radio(key="nav").set_value("Live Courtroom").run()
         at.radio(key="provider_choice").set_value("Public free-only live").run()
         at.radio(key="execution_version_ui").set_value("Version 2 — Seven distinct LLMs").run()
@@ -425,6 +428,7 @@ def test_failed_run_preserves_partial_evidence():
     with patch.object(public_free, "HTTPSConnection",
                       lambda host, timeout=None: _Connection(host, timeout, fail_status=500)):
         at = AppTest.from_file(APP, default_timeout=30).run()
+        at.button(key="submit_official_charge_sheet").click().run()
         at.radio(key="nav").set_value("Live Courtroom").run()
         at.radio(key="provider_choice").set_value("Public free-only live").run()
         at.checkbox(key="confirm_free").check().run()

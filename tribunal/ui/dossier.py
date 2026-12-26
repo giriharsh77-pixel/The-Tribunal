@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 import json
+import hashlib
 
 from .. import public_free
 from ..charge_sheet import (
@@ -93,6 +94,11 @@ def _charge_sheet_method_changed() -> None:
 
 
 def render_dossier() -> None:
+    if st.session_state.pop("_charge_sheet_reset_pending", False):
+        st.session_state["charge_sheet_method"] = "Use official Jon Snow charge sheet"
+        st.session_state["_charge_sheet_upload_widget_version"] = (
+            st.session_state.get("_charge_sheet_upload_widget_version", 0) + 1
+        )
     st.markdown('<div class="tribunal-eyebrow">Case Dossier</div>', unsafe_allow_html=True)
     st.title("THE TRIBUNAL")
     st.markdown(
@@ -176,9 +182,10 @@ def render_dossier() -> None:
             _submit_charge_sheet(official_charge_sheet(), "official")
     else:
         uploaded = st.file_uploader("Upload agreed-format JSON charge sheet",
-                                    type=["json"], key="charge_sheet_upload")
+                                    type=["json"], key=f"charge_sheet_upload_{st.session_state.get('_charge_sheet_upload_widget_version', 0)}")
         if uploaded is not None:
-            fingerprint = (uploaded.name, uploaded.size)
+            uploaded_bytes = uploaded.getvalue()
+            fingerprint = hashlib.sha256(uploaded_bytes).hexdigest()
             if fingerprint != st.session_state.get("_charge_sheet_upload_fingerprint"):
                 if st.session_state.get("_charge_sheet_upload_fingerprint") is not None:
                     _invalidate_charge_sheet()
@@ -188,7 +195,7 @@ def render_dossier() -> None:
                 st.error("Charge sheet exceeds the 256 KB upload limit.")
             else:
                 try:
-                    parsed = parse_json_no_duplicates(uploaded.getvalue().decode("utf-8"))
+                    parsed = parse_json_no_duplicates(uploaded_bytes.decode("utf-8"))
                     st.json(parsed)
                     if st.button("Validate and submit charge sheet", key="submit_uploaded_charge_sheet"):
                         _submit_charge_sheet(parsed, "uploaded_json")
