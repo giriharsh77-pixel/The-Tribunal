@@ -137,3 +137,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 08F — final reviewer correction
 
 | Turn 08F | Safe reviewer classification and partial repair planning | `tribunal/pipeline.py`, `tribunal/prompts.py` | `tests/test_turn08e_review_reliability.py` plus full suite | Implemented and verified offline; legacy parsing retained | Historical ZIP replay and live full completion remain unverified |
+
+### Turn 09A — explicit case submission
+
+| Turn 09A | User submits validated official charge sheet before configuration | `tribunal/charge_sheet.py`, `tribunal/ui/dossier.py` | `tests/test_turn09a_charge_sheet.py` and existing AppTests | Implemented offline; submission metadata and canonical hash recorded | Durable persistence and live deployment verification remain outside this turn |

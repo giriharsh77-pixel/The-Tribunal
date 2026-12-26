@@ -756,3 +756,10 @@ path was invalid. Turn 08F uses exact affirmative compliance classifications and
 safe existing leaf/list paths while retaining unresolved findings fail-closed. The previous
 live Version 1 trial remains: 20 successful provider responses, Jon approved, three
 advocates rejected, zero judges executed.
+
+## Turn 09A professor compliance
+
+Turn 09A adds explicit charge-sheet submission without duplicating official facts. The
+workflow accepts the canonical official sheet or validates an agreed-format JSON upload,
+rejecting altered facts/instructions and recording a submission hash. No live calls,
+credentials, deployments, commits or pushes were used.

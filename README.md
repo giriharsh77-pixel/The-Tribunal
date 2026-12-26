@@ -377,3 +377,9 @@ provider verification was performed during this turn.
 Turn 08C records three genuine structured-output diagnostics and strengthens JSON/reasoning
 controls and prompt contracts. Valid JSON that lacks mandatory Tribunal fields remains a
 validation rejection; no fields are fabricated.
+
+## Professor quick start
+
+See the [Professor evaluator guide](docs/evaluator-guide.md) and [Turn 09A design
+specification](docs/design-specification.md). Case Dossier now supports explicit official
+charge-sheet submission or validated agreed-format JSON before courtroom configuration.

@@ -452,3 +452,10 @@ Reviewer success classification requires explicit affirmative language and canno
 from substrings. Targeted repair planning preserves safe existing editable leaf/list paths,
 rejects nonexistent, broad, protected, duplicate, or overlapping paths, and never converts
 unresolved objections into approval.
+
+## Turn 09A submission workflow
+
+The professor-mandated user submission step is implemented as an application workflow.
+The JSON representation is an implementation choice, not a claim about the course format.
+Only the canonical TRB-JS-001 sheet is accepted for academic execution; uploaded content
+is validated and never treated as executable instructions.

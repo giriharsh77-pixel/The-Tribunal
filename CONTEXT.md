@@ -183,3 +183,10 @@ No unresolved reviewer finding is silently approved.
 Reviewer normalization no longer uses unrestricted compliance substrings. Repair planning
 keeps valid paths despite malformed siblings, rejects broad/protected paths, deduplicates,
 and prefers narrower paths. Ambiguous and unresolved review findings remain fail-closed.
+
+## Turn 09A status
+
+Case Dossier now provides explicit official/uploaded charge-sheet submission with canonical
+validation, preview, template download, reset, and SHA-256 submission metadata. This is an
+application workflow enhancement; the professor's mandated case content remains sourced
+from `tribunal/facts.py`.

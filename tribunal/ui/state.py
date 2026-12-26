@@ -64,6 +64,7 @@ _DEFAULTS = {
     "_selected_execution_version": None,
     "version_results": {},
     "result_history": [],
+    "charge_sheet_submission": None,
     "version_selected_at": None,
     "_view_version": None,
 }

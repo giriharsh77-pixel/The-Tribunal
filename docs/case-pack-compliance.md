@@ -111,3 +111,10 @@ for this trial; no completed or approved fixture resulted.
   [evaluation methodology](evaluation-methodology.md); authorize a small live trial under
   [deployment safeguards](deployment.md); have the exercise leader approve and register a
   sanitized genuinely completed fixture per [fixtures/recorded/README.md](../fixtures/recorded/README.md).
+
+## Turn 09A submission mapping
+
+The official charge sheet remains sourced from `tribunal/facts.py`. Case Dossier exposes an
+explicit submission, preview, validation, template download and reset workflow. The JSON
+schema is an application convenience; it does not alter the professor's case-pack facts,
+profiles, evidence restrictions or independent-judgment requirements.

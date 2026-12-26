@@ -2,8 +2,13 @@
 from __future__ import annotations
 
 import streamlit as st
+import json
 
 from .. import public_free
+from ..charge_sheet import (
+    MAX_UPLOAD_BYTES, canonical_json, official_charge_sheet, submission_record,
+    validate_charge_sheet,
+)
 from ..facts import (
     CASE_ID,
     EVIDENCE_RULES,
@@ -61,6 +66,25 @@ def _configure_version(version: str) -> None:
     st.session_state.confirm_live = False
     st.session_state.confirm_free = False
     request_navigation("Live Courtroom")
+
+
+def _submit_charge_sheet(sheet, method: str) -> None:
+    valid, errors, normalized = validate_charge_sheet(sheet)
+    if not valid:
+        st.session_state["_charge_sheet_errors"] = errors
+        st.session_state.charge_sheet_submission = None
+        return
+    st.session_state.charge_sheet_submission = submission_record(normalized, method)
+    st.session_state["_charge_sheet_errors"] = []
+
+
+def _duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
 
 
 def render_dossier() -> None:
@@ -133,6 +157,44 @@ def render_dossier() -> None:
         "Opening this dossier makes no model calls. The synthetic demonstration is offline "
         "and prewritten; live execution requires explicit confirmation."
     )
+    st.subheader("Submit charge sheet")
+    st.caption("Use the official case sheet or upload the same agreed-format JSON template. "
+               "Submission is validated before academic execution; no provider call occurs.")
+    method = st.radio("Charge-sheet input", ["Use official Jon Snow charge sheet", "Upload JSON"],
+                      key="charge_sheet_method")
+    if method.startswith("Use"):
+        st.download_button("Download official JSON template",
+                           json.dumps(official_charge_sheet(), indent=2),
+                           "TRB-JS-001-charge-sheet.json", "application/json",
+                           key="download_charge_sheet_template")
+        if st.button("Submit official charge sheet", key="submit_official_charge_sheet"):
+            _submit_charge_sheet(official_charge_sheet(), "official")
+    else:
+        uploaded = st.file_uploader("Upload agreed-format JSON charge sheet",
+                                    type=["json"], key="charge_sheet_upload")
+        if uploaded is not None:
+            if uploaded.size > MAX_UPLOAD_BYTES:
+                st.error("Charge sheet exceeds the 256 KB upload limit.")
+            else:
+                try:
+                    parsed = json.loads(uploaded.getvalue().decode("utf-8"),
+                                        object_pairs_hook=_duplicate_keys)
+                    st.json(parsed)
+                    if st.button("Validate and submit charge sheet", key="submit_uploaded_charge_sheet"):
+                        _submit_charge_sheet(parsed, "uploaded_json")
+                except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+                    st.error(f"Invalid charge-sheet JSON: {exc}")
+    if st.button("Reset to official charge sheet", key="reset_charge_sheet"):
+        st.session_state.charge_sheet_submission = None
+        st.session_state["_charge_sheet_errors"] = []
+    errors = st.session_state.get("_charge_sheet_errors") or []
+    for error in errors:
+        st.error(error)
+    submission = st.session_state.get("charge_sheet_submission")
+    if submission:
+        st.success(f"Charge sheet submitted · {submission['submission_id']} · "
+                   f"SHA-256 {submission['charge_sheet_sha256'][:16]}…")
+        st.caption("Validated official case content is ready for Live Courtroom.")
     st.caption(
         "Actions: Run offline synthetic demonstration · Explore evidence · Configure live Tribunal"
     )
