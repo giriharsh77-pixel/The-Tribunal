@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -37,6 +38,8 @@ def validate_charge_sheet(value: Any) -> tuple[bool, list[str], dict | None]:
         return False, ["Charge sheet must be a JSON object."], None
     official = official_charge_sheet()
     errors = []
+    if isinstance(value.get("schema_version"), bool) or value.get("schema_version") != SCHEMA_VERSION:
+        errors.append("schema_version must be integer 1.")
     if set(value) != set(official):
         errors.append("Fields must exactly match the official charge-sheet template.")
     for key in ("case_id", "source", "defendant", "deceased", "what_happened", "question",
@@ -67,7 +70,21 @@ def validate_charge_sheet(value: Any) -> tuple[bool, list[str], dict | None]:
 
 def submission_record(sheet: dict, method: str) -> dict:
     digest = hashlib.sha256(canonical_json(sheet)).hexdigest()
-    return {"submission_id": "submission-" + digest[:16], "case_id": CASE_ID,
+    return {"submission_id": "submission-" + uuid.uuid4().hex[:16], "case_id": CASE_ID,
             "submitted_at": datetime.now(timezone.utc).isoformat(), "input_method": method,
             "validation_status": "valid", "charge_sheet_sha256": digest,
             "schema_version": SCHEMA_VERSION}
+
+
+def parse_json_no_duplicates(data: str | bytes) -> dict:
+    def hook(pairs):
+        result = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate JSON key: {key}")
+            result[key] = item
+        return result
+    value = json.loads(data, object_pairs_hook=hook)
+    if not isinstance(value, dict):
+        raise ValueError("Charge sheet must be a JSON object.")
+    return value

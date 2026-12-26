@@ -7,7 +7,7 @@ import json
 from .. import public_free
 from ..charge_sheet import (
     MAX_UPLOAD_BYTES, canonical_json, official_charge_sheet, submission_record,
-    validate_charge_sheet,
+    parse_json_no_duplicates, validate_charge_sheet,
 )
 from ..facts import (
     CASE_ID,
@@ -77,14 +77,6 @@ def _submit_charge_sheet(sheet, method: str) -> None:
     st.session_state.charge_sheet_submission = submission_record(normalized, method)
     st.session_state["_charge_sheet_errors"] = []
 
-
-def _duplicate_keys(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        result[key] = value
-    return result
 
 
 def render_dossier() -> None:
@@ -177,8 +169,7 @@ def render_dossier() -> None:
                 st.error("Charge sheet exceeds the 256 KB upload limit.")
             else:
                 try:
-                    parsed = json.loads(uploaded.getvalue().decode("utf-8"),
-                                        object_pairs_hook=_duplicate_keys)
+                    parsed = parse_json_no_duplicates(uploaded.getvalue().decode("utf-8"))
                     st.json(parsed)
                     if st.button("Validate and submit charge sheet", key="submit_uploaded_charge_sheet"):
                         _submit_charge_sheet(parsed, "uploaded_json")
@@ -187,6 +178,8 @@ def render_dossier() -> None:
     if st.button("Reset to official charge sheet", key="reset_charge_sheet"):
         st.session_state.charge_sheet_submission = None
         st.session_state["_charge_sheet_errors"] = []
+        st.session_state["charge_sheet_method"] = "Use official Jon Snow charge sheet"
+        st.session_state["charge_sheet_upload"] = None
     errors = st.session_state.get("_charge_sheet_errors") or []
     for error in errors:
         st.error(error)

@@ -321,6 +321,12 @@ def execute_trial(provider: str, *, confirmed: bool = False,
     state = st.session_state
     if state.get("_trial_in_progress"):
         return False
+    if provider != "mock" and not state.get("charge_sheet_submission"):
+        state.error = "Submit and validate the charge sheet in Case Dossier before execution."
+        state.error_category = "submission_required"
+        state.trial_status = "failed"
+        request_navigation("Case Dossier")
+        return False
 
     public = provider == "public_free"
     if public:
