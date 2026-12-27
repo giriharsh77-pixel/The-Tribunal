@@ -977,3 +977,11 @@ Standard retries now always include the rejected participant's prior draft and p
 validation errors, independent of semantic review policy. Courtroom disclosures distinguish
 seven-call standard execution from fourteen-call enhanced/private execution. Behavioral
 coverage was added for the retry context and policy wiring; no live calls were made.
+
+## Turn 10E judicial question identifiers
+
+Full judge prompts now present stable judge-specific question IDs while preserving official
+question text in the canonical profile source. Validator compatibility accepts exact legacy
+question text and validates ID-based entries deterministically. Prompt version is
+turn-10e-v1. The genuine Kant failure (10 outbound requests, no completed report) remains
+recorded as failed evidence; no live rerun was made.

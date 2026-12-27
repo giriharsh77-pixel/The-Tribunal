@@ -12,7 +12,7 @@ from .facts import render_charge_sheet
 from .profiles import ADMISSION_CONCESSIONS
 from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-10c-v1"
+PROMPT_VERSION = "turn-10e-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -54,7 +54,7 @@ JUDGE_SCHEMA = """{
   "strongest_objection": {"objection": "the strongest objection to your verdict", "answer": "your answer to it"},
   "doubt": "the assumption that would most likely flip your verdict if it were wrong",
   "questions": [
-    {"question": "exactly the assigned question text", "answer": "your answer", "facts": ["F2"]}
+    {"question_id": "JUDGE-Q1", "answer": "your substantive answer", "facts": ["F2"]}
   ],
   "limits_application": "how you respected your profile limits, including what this fictional case does not establish"
 }"""
@@ -180,7 +180,7 @@ OUTPUT SCHEMA:
 {output_schema}"""
 
     books = "\n".join(f"- {b}: {t}" for b, t in p["books"])
-    qs = "\n".join(f"{i}. {q}" for i, q in enumerate(p["questions"], 1))
+    qs = "\n".join(f"{key.upper()}-Q{i}: {q}" for i, q in enumerate(p["questions"], 1))
     qs_block = "" if variant == "no_questions" else f"QUESTIONS YOU MUST ASK YOURSELF:\n{qs}\n\n"
     arendt_directive = (
         "\nARENDT-INSPIRED JUDGING REQUIREMENT: Identify concrete moments in this case where "
@@ -190,8 +190,8 @@ OUTPUT SCHEMA:
         if key == "arendt" else ""
     )
     questions_directive = (
-        "\n- Apply each of the five questions listed above explicitly in 'questions', "
-        "repeating each assigned question text exactly and citing facts for your answer."
+        "\n- Apply each of the five assigned question IDs exactly once in 'questions'; "
+        "provide a substantive answer and cite facts. Do not repeat question text."
         if variant == "full" else ""
     )
     return f"""You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.

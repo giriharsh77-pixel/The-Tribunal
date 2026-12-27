@@ -173,3 +173,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 10D.1 — honest review attribution
 
 | Turn 10D.1 | Policy-aware review attribution and provenance | `tribunal/pipeline.py`, `tribunal/audit.py` | focused policy/UI tests and full suite | Verified offline | Report/UI consumer refinements remain limited |
+
+### Turn 10E — deterministic judicial questions
+
+| Turn 10E | Stable judge question IDs and canonical validation compatibility | `tribunal/prompts.py`, `tribunal/validate.py` | focused pipeline/isolation tests and full suite | Verified offline | Genuine live reliability remains unverified |

@@ -297,15 +297,22 @@ def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tu
         else:
             structure_ok = True
             normalized = []
+            expected = JUDGES.get(key, {}).get("questions") if key else None
             for i, item in enumerate(questions, 1):
-                if (not isinstance(item, dict) or not _is_str(item.get("question"))
+                if (not isinstance(item, dict) or
+                        (not _is_str(item.get("question")) and not _is_str(item.get("question_id")))
                         or not _is_str(item.get("answer"))):
                     errors.append(f"questions item {i} needs non-empty 'question' and 'answer'.")
                     structure_ok = False
                     continue
                 _check_fact_list(item.get("facts"), f"questions item {i}", errors)
-                normalized.append(" ".join(item["question"].split()))
-            expected = JUDGES.get(key, {}).get("questions") if key else None
+                if _is_str(item.get("question_id")):
+                    expected_id = f"{key.upper()}-Q{i}"
+                    if item["question_id"] != expected_id:
+                        errors.append(f"questions item {i} has wrong question_id.")
+                    normalized.append(" ".join(expected[i - 1].split()) if isinstance(expected, list) else "")
+                else:
+                    normalized.append(" ".join(item["question"].split()))
             if structure_ok and isinstance(expected, list):
                 expected_norm = [" ".join(q.split()) for q in expected]
                 if normalized != expected_norm:

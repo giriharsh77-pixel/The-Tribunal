@@ -194,3 +194,9 @@ Standard academic completed runs distinguish structural validation from semantic
 ## Turn 10D.3 status
 
 Standard retry prompts retain the prior participant draft and validation errors. Courtroom text and private readiness distinguish seven-call standard execution from fourteen-call enhanced execution.
+
+## Turn 10E status
+
+Full judge question handling supports stable judge-specific IDs and canonical reconstruction,
+while exact legacy question-text records remain compatible. No live rerun was performed for
+the genuine Kant failure.

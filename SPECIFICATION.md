@@ -501,3 +501,9 @@ Enhanced semantic review is optional and must not be confused with standard cont
 Completed standard academic results are structurally validated but not semantically reviewed
 and therefore record `reviewed: false`. This does not make a structurally complete run failed.
 Enhanced semantic runs retain their reviewer status.
+
+## Turn 10E judicial question mapping
+
+Full-profile judge outputs may identify the five assigned questions by stable judge-specific
+IDs. The validator reconstructs canonical question text from `profiles.py`; legacy exact-text
+outputs remain supported and paraphrases are not canonical.
