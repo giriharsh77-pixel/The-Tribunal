@@ -868,3 +868,35 @@ The proposed correction passed 50 focused offline tests in an
 independent temporary repository copy.
 
 No live model calls were performed during verification.
+
+## Turn 10C — Genuine Version 1 live verification
+
+Date: 27 December 2026
+Base commit: ce6c07d
+Trial ID: trial-1ef4e01ca87a43338533bddff97c3a3e
+
+Provider: OpenRouter public free-only
+Model: nvidia/nemotron-3.5-super-vl:free
+
+Observed results:
+- 18 outbound requests against a 24-request budget.
+- Zero unexpected model identities.
+- Jon Snow, Tyrion Lannister and Grey Worm approved.
+- Daenerys exhausted three generation attempts.
+- Judges correctly withheld pending advocate approval.
+- No completed report or aggregate ruling published.
+- No quota failure observed during this trial.
+
+Confirmed reviewer discrepancy:
+The reviewer demanded strongest_against.facts despite
+the advocate schema requiring statement and answer only.
+
+The reviewer also reported JSON parsing problems against
+a draft already supplied as a parsed JSON object.
+
+The final targeted repair returned an invalid mapping.
+
+Decision:
+Align reviewer responsibilities with deterministic validation
+and improve final-attempt recovery without weakening semantic
+review, academic requirements or execution safeguards.
