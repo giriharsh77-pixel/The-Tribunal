@@ -797,3 +797,10 @@ Independent offline verification of commit 90c27f0:
 Decision: correct academic execution routing and simplify controls
 before deployment. Preserve strict validation and free-only safeguards.
 No live provider calls were made during this audit.
+
+## Turn 09C academic execution correction
+
+Corrected selected-version routing so the public free execution action runs the selected
+academic version rather than hardcoding Version 1. Private Version 2 remains disabled when
+seven distinct configured models are unavailable. Submission metadata is included in the
+runtime context document. Offline verification only; no live execution is claimed.

@@ -471,3 +471,9 @@ confirmation; reset is a UI-only state transition and preserves completed trial 
 Audit bundles imported by users are bounded, allowlisted, checksum-checked and read-only.
 They are labelled user-imported and untrusted. Imported evidence cannot restore credentials,
 execution permissions or quota state and does not establish provider authenticity.
+
+## Turn 09C academic routing
+
+The public free execution action dispatches the selected academic version. Version 1 uses
+one routed participant model and Version 2 requires seven distinct configured participant
+models; unsupported private configurations are disabled rather than presented as valid.

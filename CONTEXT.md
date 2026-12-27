@@ -197,3 +197,9 @@ provider calls; durable cross-session storage remains file-based.
 Imported bundles now require supported status, nonempty trial identity, matching context
 identity, strict completed/failed artifact rules, and valid checksums. New regression
 coverage is in `tests/test_turn09b4_persistence.py`.
+
+## Turn 09C status
+
+Public free execution now respects the selected Version 1/Version 2 route. Private live
+Version 2 is disabled unless genuine distinct model routing is available. Runtime context
+records the validated charge-sheet submission metadata.

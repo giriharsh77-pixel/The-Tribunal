@@ -261,6 +261,7 @@ class TrialAudit:
             "updated_at": utc_timestamp(),
             "redaction": REDACTION_INFO,
             "calls": self._calls,
+            "charge_sheet_submission": self.submission,
         }
 
     def _write_context(self) -> None:

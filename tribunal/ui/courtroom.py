@@ -434,7 +434,7 @@ def render_courtroom() -> None:
             width="stretch",
         )
         if free_run_clicked and not running:
-            _run("single_llm", "public_free", accepted)
+            _run(current_version, "public_free", accepted)
     if not is_live and state.get("live_confirmed"):
         st.caption("Live confirmation is inactive while the offline mock demonstration is selected.")
 
@@ -461,6 +461,7 @@ def render_courtroom() -> None:
             running
             or current_version != "multi_llm"
             or (is_free or is_live) and not version_ready
+            or (is_live and not is_free)
         )
         v2_clicked = st.button(
             "Run Version 2 (Seven LLMs)",

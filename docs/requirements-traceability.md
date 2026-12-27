@@ -153,3 +153,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 09B.4 — imported bundle validation
 
 | Turn 09B.4 | Strict status, identity and completed/failed artifact validation | `tribunal/imported_trials.py` | `tests/test_turn09b4_persistence.py` | Implemented and verified offline | Full restoration UI and durable persistence remain limited |
+
+### Turn 09C — academic execution routing
+
+| Turn 09C | Selected-version public routing and private Version 2 safety gate | `tribunal/ui/courtroom.py`, `tribunal/audit.py` | focused UI suite and full offline suite | Verified offline | Genuine live seven-model execution remains unverified |
