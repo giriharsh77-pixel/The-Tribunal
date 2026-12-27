@@ -157,3 +157,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 09C — academic execution routing
 
 | Turn 09C | Selected-version public routing and private Version 2 safety gate | `tribunal/ui/courtroom.py`, `tribunal/audit.py` | focused UI suite and full offline suite | Verified offline | Genuine live seven-model execution remains unverified |
+
+### Turn 10A — live reliability
+
+| Turn 10A | Selected-version routing and strict repair fallback | `tribunal/ui/courtroom.py`, `tribunal/pipeline.py` | `tests/test_turn10a_repair_recovery.py`, `tests/test_turn10a_routing.py` | Verified offline | Live provider reliability remains unverified |

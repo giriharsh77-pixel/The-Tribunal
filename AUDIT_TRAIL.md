@@ -836,3 +836,10 @@ failure diagnostics while preserving all academic review
 requirements and free-only execution safeguards.
 
 This trial is recorded as failed, not successful.
+
+## Turn 10A live reliability correction
+
+The public free execution action now dispatches the selected academic version. Repair
+handling accepts a recognizable complete-draft response only as a candidate for full strict
+validation and fresh review; malformed replacement mappings remain rejected. Offline
+verification used no live provider calls and does not claim successful genuine execution.

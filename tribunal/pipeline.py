@@ -342,12 +342,20 @@ def call_with_validation(
                 obj = _normalize_review_output(obj)
             if repair_paths:
                 if set(obj) != set(repair_paths):
-                    raise ValueError("Return exactly the requested replacement paths.")
-                reconstructed = deepcopy(reviewed_base)
-                for path in repair_paths:
-                    parent, key = _repair_field(reconstructed, path)
-                    parent[key] = obj[path]
-                obj = reconstructed
+                    # Some providers return the requested correction as a complete
+                    # draft. Treat it only as a candidate for full validation and
+                    # fresh review; never merge or approve it implicitly.
+                    if not isinstance(obj, dict) or not reviewed_base or not (
+                        {"position", "argument", "closing"} <= set(obj)
+                        or {"verdict", "reasons", "limits_application"} <= set(obj)
+                    ):
+                        raise ValueError("Return exactly the requested replacement paths.")
+                else:
+                    reconstructed = deepcopy(reviewed_base)
+                    for path in repair_paths:
+                        parent, key = _repair_field(reconstructed, path)
+                        parent[key] = obj[path]
+                    obj = reconstructed
             errors, warnings = validator(obj)
             if reviewed_base is not None and not _preserves_sections(reviewed_base, obj):
                 errors = [*errors, "Correction removed previously present fields or items."]

@@ -477,3 +477,9 @@ execution permissions or quota state and does not establish provider authenticit
 The public free execution action dispatches the selected academic version. Version 1 uses
 one routed participant model and Version 2 requires seven distinct configured participant
 models; unsupported private configurations are disabled rather than presented as valid.
+
+## Turn 10A reliability
+
+A targeted repair response that is instead a recognizable complete draft is treated only as
+a candidate for complete strict validation and fresh assignment review. It is never silently
+approved or merged without validation.

@@ -184,3 +184,9 @@ and prefers narrower paths. Ambiguous and unresolved review findings remain fail
 - 09B checks the canonical hash before execution and clears submissions on upload removal.
 - 09B.4 validates ZIP checksums, identities and status offline. See tests/test_turn09b4_persistence.py. Browser restoration remains incomplete.
 - 09C routes public runs by selected version and records submission metadata in context. Keep private live disabled because the legacy button lacks V2 routing.
+
+## Turn 10A status
+
+Selected-version routing and bounded complete-draft repair fallback were corrected. New
+offline regression tests cover both behaviors. The observed 27 December public-free failure
+remains documented as genuine evidence; no live rerun was performed.
