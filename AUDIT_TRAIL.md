@@ -900,3 +900,10 @@ Decision:
 Align reviewer responsibilities with deterministic validation
 and improve final-attempt recovery without weakening semantic
 review, academic requirements or execution safeguards.
+
+## Turn 10C reviewer contract
+
+Reviewer instructions now state that drafts are deterministically validated before semantic
+review and prohibit invented parsing/transport defects or nonexistent strongest-against
+schema fields. Deterministic contract checks reject contradictory findings fail-closed while
+preserving semantic findings. Prompt version is turn-10c-v1.

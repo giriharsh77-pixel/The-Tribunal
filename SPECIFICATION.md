@@ -483,3 +483,9 @@ models; unsupported private configurations are disabled rather than presented as
 A targeted repair response that is instead a recognizable complete draft is treated only as
 a candidate for complete strict validation and fresh assignment review. It is never silently
 approved or merged without validation.
+
+## Turn 10C semantic reviewer boundary
+
+Deterministic validation owns JSON structure, required fields, types and cardinality. The
+semantic reviewer evaluates evidence, labels, restrictions, persona and substantive
+completeness, and must assess only the current validated draft.

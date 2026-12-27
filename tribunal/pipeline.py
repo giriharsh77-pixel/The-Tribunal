@@ -474,11 +474,16 @@ def call_with_validation(
             else:
                 errors = list(attempt["errors"])
                 output = review.get("output") if isinstance(review.get("output"), dict) else {}
+                contract_errors = _review_contract_errors(obj, output)
                 for category, findings in output.items():
                     if isinstance(findings, list):
                         errors.extend(f"{category}: {finding}" for finding in findings)
                 attempt["errors"] = sanitize_value(errors)
-                if not errors:
+                if contract_errors:
+                    errors.extend(contract_errors)
+                    attempt["validation_outcome"] = "reviewer_contract_error"
+                    review_outcome = "failed"
+                elif not errors:
                     attempt["validation_outcome"] = "validated"
                     attempt["retry_status"] = "accepted"
                     review_outcome = "passed"
@@ -582,6 +587,30 @@ def _validate_review(review: dict) -> Tuple[List[str], List[str]]:
             elif not isinstance(finding, str) or not finding.strip():
                 return [f"{category} contains a malformed finding."], []
     return [], []
+
+
+def _review_contract_errors(draft: dict, review: dict) -> List[str]:
+    """Reject deterministic contradictions without suppressing semantic findings."""
+    errors = []
+    for findings in review.values():
+        if not isinstance(findings, list):
+            continue
+        for finding in findings:
+            if not isinstance(finding, dict):
+                continue
+            path = finding.get("path")
+            explanation = str(finding.get("explanation", "")).lower()
+            if path == "/strongest_against/facts":
+                errors.append("reviewer_contract_error: strongest_against.facts is not an authoritative field")
+            if "malformed json" in explanation or "trailing" in explanation:
+                errors.append("reviewer_contract_error: parsed validated draft cannot have transport trailing text")
+            if path and isinstance(draft, dict):
+                try:
+                    _repair_field(draft, path)
+                except (ValueError, KeyError, IndexError):
+                    if "missing" in explanation or "required" in explanation:
+                        errors.append(f"reviewer_contract_error: finding path is not present: {path}")
+    return list(dict.fromkeys(errors))
 
 
 def _normalize_review_output(review):
