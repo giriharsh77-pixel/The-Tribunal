@@ -784,3 +784,16 @@ Added genuine regression coverage for bounded imported-bundle validation, status
 completed/failed rules, trial identity consistency, and malformed completed results. The
 import validator remains explicitly untrusted and read-only. GPT-5.6 Luna made this offline
 correction; no live calls or historical runs were changed.
+
+## Turn 09C — Independent execution-routing audit
+
+Independent offline verification of commit 90c27f0:
+- 288 tests passed in 103.92 seconds.
+- Generic public execution hardcodes single_llm.
+- Private academic execution does not enforce multi-model routing.
+- Private assignment display uses conceptual mock assignments.
+- Overlapping execution controls create ambiguity.
+
+Decision: correct academic execution routing and simplify controls
+before deployment. Preserve strict validation and free-only safeguards.
+No live provider calls were made during this audit.
