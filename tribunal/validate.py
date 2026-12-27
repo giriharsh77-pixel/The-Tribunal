@@ -13,6 +13,25 @@ from typing import Any, Dict, Iterator, List, Tuple
 from .facts import FACTS, OPEN_QUESTIONS
 from .profiles import ADVOCATES, JUDGES
 
+
+def normalize_judge_questions(output: Dict[str, Any], key: str) -> Dict[str, Any]:
+    """Restore canonical question text after ID-based validation."""
+    normalized = dict(output)
+    questions = output.get("questions")
+    if not isinstance(questions, list) or not all(isinstance(item, dict) for item in questions):
+        return normalized
+    expected = JUDGES[key]["questions"]
+    by_id = {item["question_id"]: item for item in questions if isinstance(item.get("question_id"), str)}
+    if set(by_id) != {f"{key.upper()}-Q{i}" for i in range(1, 6)}:
+        return normalized
+    normalized["questions"] = [
+        {"question_id": f"{key.upper()}-Q{i}", "question": expected[i - 1],
+         "answer": by_id[f"{key.upper()}-Q{i}"]["answer"],
+         "facts": by_id[f"{key.upper()}-Q{i}"].get("facts")}
+        for i in range(1, 6)
+    ]
+    return normalized
+
 VERDICTS = ("JUSTIFIED", "NOT JUSTIFIED")
 CLOSING_MAX_WORDS = 120
 
@@ -297,6 +316,7 @@ def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tu
         else:
             structure_ok = True
             normalized = []
+            seen_ids = set()
             expected = JUDGES.get(key, {}).get("questions") if key else None
             for i, item in enumerate(questions, 1):
                 if (not isinstance(item, dict) or
@@ -307,15 +327,24 @@ def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tu
                     continue
                 _check_fact_list(item.get("facts"), f"questions item {i}", errors)
                 if _is_str(item.get("question_id")):
-                    expected_id = f"{key.upper()}-Q{i}"
-                    if item["question_id"] != expected_id:
-                        errors.append(f"questions item {i} has wrong question_id.")
-                    normalized.append(" ".join(expected[i - 1].split()) if isinstance(expected, list) else "")
+                    question_id = item["question_id"]
+                    expected_ids = {f"{key.upper()}-Q{n}" for n in range(1, 6)}
+                    if question_id not in expected_ids or question_id in seen_ids:
+                        errors.append(f"questions item {i} has unknown or duplicate question_id.")
+                    seen_ids.add(question_id)
+                    n = int(question_id.rsplit("Q", 1)[1]) if question_id in expected_ids else 0
+                    if _is_str(item.get("question")) and isinstance(expected, list) and n:
+                        if " ".join(item["question"].split()) != " ".join(expected[n - 1].split()):
+                            errors.append(f"questions item {i} conflicts with canonical question text.")
+                    normalized.append(question_id)
                 else:
                     normalized.append(" ".join(item["question"].split()))
             if structure_ok and isinstance(expected, list):
                 expected_norm = [" ".join(q.split()) for q in expected]
-                if normalized != expected_norm:
+                if any(_is_str(item.get("question_id")) for item in questions):
+                    if set(normalized) != {f"{key.upper()}-Q{n}" for n in range(1, 6)}:
+                        errors.append("questions must contain each assigned question_id exactly once.")
+                elif normalized != expected_norm:
                     errors.append(
                         "questions must repeat the five assigned questions for this judge exactly."
                     )

@@ -30,7 +30,7 @@ from .provenance import (
     utc_timestamp,
 )
 from .routing import assignment_from_clients, participant_models_for, requested_model
-from .validate import validate_advocate, validate_judge
+from .validate import normalize_judge_questions, validate_advocate, validate_judge
 
 
 class PipelineError(RuntimeError):
@@ -789,6 +789,8 @@ def run_judge(
         "variant": variant,
         "prompt_variant": variant,
     })
+    if res.get("ok") and variant == "full":
+        res["output"] = normalize_judge_questions(res["output"], key)
     return res
 
 

@@ -154,7 +154,7 @@ def judge_system(key: str, p: Dict, variant: str = "full") -> str:
     if variant not in JUDGE_VARIANTS:
         raise ValueError(f"Unknown judge prompt variant {variant!r}; expected one of {JUDGE_VARIANTS}.")
     output_schema = JUDGE_SCHEMA if variant == "full" else JUDGE_SCHEMA.replace(
-        '  "questions": [\n    {"question": "exactly the assigned question text", "answer": "your answer", "facts": ["F2"]}\n  ],\n',
+        '  "questions": [\n    {"question_id": "JUDGE-Q1", "answer": "your substantive answer", "facts": ["F2"]}\n  ],\n',
         ""
     ).replace(
         '  "limits_application": "how you respected your profile limits, including what this fictional case does not establish"\n',
