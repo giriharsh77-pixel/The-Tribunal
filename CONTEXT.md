@@ -187,17 +187,10 @@ and prefers narrower paths. Ambiguous and unresolved review findings remain fail
 
 ## Turns 10A–10D status
 
-Public free academic execution uses standard review policy by default: four advocates and
-three judges, seven first-attempt generations and no auxiliary reviewer calls. Enhanced
-semantic review remains available for advanced/nonstandard paths; deterministic validation
-and completion gates remain strict.
+Public free academic execution uses standard review policy by default: four advocates and three judges, seven first-attempt generations and no auxiliary reviewer calls. Enhanced semantic review remains available for advanced/nonstandard paths; deterministic validation and completion gates remain strict.
 
-Standard academic completed runs distinguish structural validation from semantic review:
-reviewed is false and semantic review is not performed. Enhanced runs retain semantic review
-status. Review policy is persisted in runtime context, manifest and results.
+Standard academic completed runs distinguish structural validation from semantic review: reviewed is false and semantic review is not performed. Enhanced runs retain semantic review status. Review policy is persisted in runtime context, manifest and results.
 
 ## Turn 10D.3 status
 
-Standard retry prompts retain the prior participant draft and validation errors. Courtroom
-text and private readiness distinguish seven-call standard execution from fourteen-call
-enhanced execution.
+Standard retry prompts retain the prior participant draft and validation errors. Courtroom text and private readiness distinguish seven-call standard execution from fourteen-call enhanced execution.
