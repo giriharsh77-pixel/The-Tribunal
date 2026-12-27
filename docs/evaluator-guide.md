@@ -18,3 +18,9 @@ questions.
 Free-provider availability is not guaranteed. No successful live execution is claimed by
 this guide; offline demonstrations are synthetic and research observations are not proof
 of model quality or philosophical correctness.
+
+## Portable evidence limitation
+
+Audit bundles are user-managed portable evidence. Imported bundles are validated for internal
+integrity and displayed as untrusted; checksum agreement does not establish authenticity.
+Automatic durable storage and full restored-session navigation remain unavailable.

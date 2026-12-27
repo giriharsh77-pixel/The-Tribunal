@@ -149,3 +149,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 09B.2 — portable audit validation
 
 | Turn 09B.2 | Safe bounded audit ZIP validation and submission metadata binding | `tribunal/imported_trials.py`, `tribunal/ui/dossier.py`, `tribunal/ui/state.py` | focused offline suite and full suite | Implemented offline; no external storage or live execution | Full restore UI remains future work |
+
+### Turn 09B.4 — imported bundle validation
+
+| Turn 09B.4 | Strict status, identity and completed/failed artifact validation | `tribunal/imported_trials.py` | `tests/test_turn09b4_persistence.py` | Implemented and verified offline | Full restoration UI and durable persistence remain limited |

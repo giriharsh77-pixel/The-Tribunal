@@ -777,3 +777,10 @@ Turn 09B.2 adds bounded in-memory validation for user-imported audit ZIPs and bi
 validated submission record to completed runtime results. Imported bundles are explicitly
 untrusted and read-only; checksum integrity is not authenticity. No live calls or historical
 run changes were made.
+
+## Turn 09B.4 persistence validation
+
+Added genuine regression coverage for bounded imported-bundle validation, status-specific
+completed/failed rules, trial identity consistency, and malformed completed results. The
+import validator remains explicitly untrusted and read-only. GPT-5.6 Luna made this offline
+correction; no live calls or historical runs were changed.

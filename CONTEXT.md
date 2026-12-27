@@ -191,3 +191,9 @@ Charge-sheet execution is fail-closed against the canonical content hash. Upload
 removal clears active submission state. Results carry validated submission metadata, and
 `tribunal.imported_trials` safely validates user-managed audit ZIPs without extraction or
 provider calls; durable cross-session storage remains file-based.
+
+## Turn 09B.4 status
+
+Imported bundles now require supported status, nonempty trial identity, matching context
+identity, strict completed/failed artifact rules, and valid checksums. New regression
+coverage is in `tests/test_turn09b4_persistence.py`.

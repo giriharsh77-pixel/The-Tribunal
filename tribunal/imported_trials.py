@@ -61,11 +61,17 @@ def validate_imported_bundle(data: bytes) -> dict:
         raise ValueError("Audit context is malformed.") from exc
     if not isinstance(context, dict):
         raise ValueError("Audit context must be an object.")
+    if not isinstance(manifest, dict):
+        raise ValueError("Audit manifest must be an object.")
+    if context.get("trial_id") != manifest.get("trial_id"):
+        raise ValueError("Audit context trial identity is inconsistent.")
     if (not isinstance(manifest, dict)
             or isinstance(manifest.get("schema_version"), bool)
             or manifest.get("schema_version") not in (1, 2)
             or not isinstance(manifest.get("trial_id"), str)
+            or not manifest.get("trial_id").strip()
             or not isinstance(manifest.get("status"), str)
+            or manifest.get("status") not in ("completed", "failed")
             or manifest.get("checksum_algorithm") != "sha256"):
         raise ValueError("Unsupported audit schema version.")
     # Verify checksums in memory without extracting user data.
@@ -90,6 +96,12 @@ def validate_imported_bundle(data: bytes) -> dict:
         raise ValueError("Results artifact is malformed.") from exc
     if results is not None and not isinstance(results, dict):
         raise ValueError("Results artifact is malformed.")
+    status = manifest.get("status")
+    if status == "completed":
+        if results is None or not results.get("trial_id") or "report.md" not in extracted:
+            raise ValueError("Completed audit bundle is incomplete.")
+    elif results is not None or "report.md" in extracted:
+        raise ValueError("Failed audit bundle contains completed artifacts.")
     trial_id = manifest.get("trial_id")
     if results is not None and results.get("trial_id") and trial_id != results["trial_id"]:
         raise ValueError("Audit bundle trial identities are inconsistent.")
