@@ -1,5 +1,14 @@
 # Tribunal audit trail
 
+## Turn 10G bounded provider recovery
+
+2026-12-28 · Offline implementation addresses genuine deployed Version 2 evidence: Flint
+finished at length with zero usable content at 8,192 tokens, and Gemma returned HTTP 429
+without `Retry-After`. Public recovery is bounded to one retry per participant, uses the
+shared reservation/backoff/deadline path, and never retries configuration or policy failures.
+Model-specific token ceilings are validated and recorded. No live replay or historical-run edit
+was performed.
+
 ## Turn 10F model compatibility
 
 2026-12-28 · Added server-controlled per-model omission of the optional public-lane reasoning

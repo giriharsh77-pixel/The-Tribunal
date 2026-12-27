@@ -100,7 +100,6 @@ them (the leader-exception sentence is retained). Seven independent agents run w
 aware review gates; three judge verdicts stay separate and are never merged.
 
 ## Next tasks
-
 1. Obtain independent human semantic labels for claim support/persona fidelity and calibrate
    reviewers; do not fabricate labels or report mock metrics as empirical.
 2. Authorize a carefully bounded live trial under deployment/provider safeguards; record real
@@ -194,6 +193,7 @@ seven-call standard from fourteen-call enhanced execution. Full judge handling u
 judge-specific IDs with canonical reconstruction and exact legacy compatibility. Recovery used
 OpenCode `openai/gpt-5.6-luna`; offline ID-only coverage includes Kant, Mill and Arendt. The
 genuine Kant failure remains unreplayed.
-Turn 10F adds per-model public-lane reasoning omission; Flint is omitted by default and other
-models can be listed server-side. The original Version 2 HTTP 400/429 observations remain
-diagnostic evidence only; no live replay was performed.
+Turn 10F adds per-model reasoning omission (Flint default); original Version 2 HTTP 400/429
+observations remain diagnostic evidence only, with no live replay.
+Turn 10G records genuine Flint length exhaustion and Gemma 429 evidence; offline recovery adds one
+bounded 429 retry and validated model token ceilings.

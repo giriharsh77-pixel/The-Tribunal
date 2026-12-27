@@ -177,6 +177,7 @@ Configuration keys (all server-side, via environment or Streamlit Secrets):
 | `TRIBUNAL_PUBLIC_COOLDOWN_SECONDS` | Per-session cooldown after a trial (1–86400) | `300` |
 | `TRIBUNAL_PUBLIC_REASONING_ENABLED` | Include optional reasoning when true | unset |
 | `TRIBUNAL_PUBLIC_OMIT_REASONING_MODELS` | Comma-separated model IDs that omit reasoning | unset |
+| `TRIBUNAL_PUBLIC_MODEL_MAX_TOKENS` | JSON mapping of fixed free model IDs to token ceilings | unset; global `8192` |
 
 Rejections at the configuration boundary: the enable flag must be `true`; the key must be
 present; each configured model must match `vendor/model:free` (never `openrouter/free`, an

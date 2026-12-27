@@ -51,6 +51,10 @@ PATH = "/api/v1/chat/completions"
 ROOT = "https://openrouter.ai/api/v1"
 FREE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*:free")
 
+
+class _JSONObject(list):
+    """Preserve object-vs-array distinction while checking duplicate keys."""
+
 # Server-side configuration keys. Values are fixed vendor/model:free identifiers
 # chosen by an administrator; no placeholder, auto router or paid model is
 # accepted, and no default is invented here.
@@ -79,11 +83,13 @@ def _public_http_category(status: int) -> str:
 
 
 class PublicError(LLMError):
-    def __init__(self, status, message, category="public_unavailable", *, diagnostics=None):
+    def __init__(self, status, message, category="public_unavailable", *,
+                 diagnostics=None, retryable=False):
         super().__init__(message, category=category, retryable=False,
                          status=diagnostics.get("http_status") if isinstance(diagnostics, dict) else None,
                          diagnostics=diagnostics)
         self.readiness = status
+        self.retryable = retryable
 
 
 def _validate_free_id(value, field_name: str) -> str:
@@ -137,6 +143,7 @@ class Settings:
     reasoning_enabled: Optional[bool] = None
     json_mode: bool = False
     omit_reasoning_models: tuple = ()
+    model_max_tokens: Dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def load(cls, secrets, env=None, version=None):
@@ -248,6 +255,26 @@ class Settings:
             _validate_free_id(value.strip(), "TRIBUNAL_PUBLIC_OMIT_REASONING_MODELS")
             for value in raw_omit.split(",") if value.strip()
         )
+        raw_budgets = get("TRIBUNAL_PUBLIC_MODEL_MAX_TOKENS", "")
+        model_max_tokens: Dict[str, int] = {}
+        if raw_budgets:
+            try:
+                pairs = json.loads(raw_budgets, object_pairs_hook=_JSONObject)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                raise PublicError("Configuration required",
+                                  "TRIBUNAL_PUBLIC_MODEL_MAX_TOKENS must be a JSON object.") from None
+            if not isinstance(pairs, _JSONObject):
+                raise PublicError("Configuration required",
+                                  "TRIBUNAL_PUBLIC_MODEL_MAX_TOKENS must be a JSON object.")
+            for model_id, budget in pairs:
+                if not isinstance(model_id, str) or model_id in model_max_tokens:
+                    raise PublicError("Configuration required",
+                                      "Model token budget keys must be unique fixed free model identifiers.")
+                model_id = _validate_free_id(model_id, "TRIBUNAL_PUBLIC_MODEL_MAX_TOKENS")
+                if isinstance(budget, bool) or not isinstance(budget, int) or not 1 <= budget <= 16384:
+                    raise PublicError("Configuration required",
+                                      "Model token budgets must be integers from 1 through 16384.")
+                model_max_tokens[model_id] = budget
 
         limits = ExecutionLimits(max_model_calls=number("MAX_CALLS", 24, MIN_STANDARD_MODEL_CALLS, 60),
                                  max_retries=number("MAX_RETRIES", 2, 0, 5),
@@ -257,10 +284,11 @@ class Settings:
         return cls(model, key, limits, number("COOLDOWN_SECONDS", 300, 1, 86400),
                    version=resolved_version, models=models,
                    reviewer_model=reviewer_model,
-                   max_tokens=number("MAX_TOKENS", 4096, 1, 16384),
+                    max_tokens=number("MAX_TOKENS", 8192, 1, 16384),
                    reasoning_enabled=flag("REASONING_ENABLED"),
                    json_mode=bool(flag("JSON_MODE", False)),
-                   omit_reasoning_models=omit_reasoning_models)
+                    omit_reasoning_models=omit_reasoning_models,
+                    model_max_tokens=model_max_tokens)
 
     def assignment(self, version=None):
         """The shared model-assignment contract for this configuration."""
@@ -410,6 +438,8 @@ def _quota_report(trial: PublicTrial) -> dict:
         "provider_backoff_active": blocked,
         "reasoning_enabled": trial.settings.reasoning_enabled,
         "reasoning_omitted_models": list(trial.settings.omit_reasoning_models),
+        "global_max_tokens": trial.settings.max_tokens,
+        "model_max_tokens": dict(trial.settings.model_max_tokens),
         "active_lease": active,
         "deadline_remaining_seconds": round(max(0.0, trial.deadline - now), 1),
         "note": (
@@ -537,6 +567,11 @@ class PublicClient:
         self.model = self.approved_model
         self.model_selection = "free_router" if self.model == "openrouter/free" else "fixed_free"
         self.max_tokens = settings.max_tokens
+        self.model_max_tokens = settings.model_max_tokens
+        self._recovery_429 = 0
+        self.effective_max_tokens = min(
+            self.max_tokens, self.model_max_tokens.get(self.model, self.max_tokens)
+        )
         self.reasoning_enabled = settings.reasoning_enabled
         # Flint rejected the optional reasoning parameter in the observed
         # diagnostic.  Other models can be administrator-listed without
@@ -566,7 +601,7 @@ class PublicClient:
         payload = {"model": self.model, "messages": [{"role": "system", "content": system},
                                                    {"role": "user", "content": user}],
                    "temperature": self.temperature if temperature is None else temperature,
-                   "max_tokens": self.max_tokens,
+                    "max_tokens": self.effective_max_tokens,
                    "provider": {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0,
                                                                         "request": 0}}}
         if self.json_mode:
@@ -593,12 +628,15 @@ class PublicClient:
             response = connection.getresponse()
             if response.status == 429:
                 quota.backoff(response.getheader("Retry-After"))
+                retryable = self._recovery_429 < 1
+                self._recovery_429 += 1
                 raise PublicError(
                     "Quota exhausted",
                     "Quota exhausted: OpenRouter free rate limit reached. Wait before retrying.",
                     "public_quota",
                     diagnostics={"http_status": 429, "retry_after_seconds": response.getheader("Retry-After")},
-                )
+                    retryable=retryable,
+                    )
             if response.status != 200:
                 if response.status == 503 and response.getheader("Retry-After"):
                     quota.backoff(response.getheader("Retry-After"))
@@ -646,10 +684,27 @@ class PublicClient:
                 "content_exists": bool(content) if isinstance(content, str) else False,
                 "provider_token_exhaustion": finish_reason in ("length", "max_tokens"),
             }
-            if not isinstance(content, str) or not content.strip():
-                raise PublicError("Invalid completion", "Provider returned no usable model content.",
-                                  "token_limit_exhaustion" if finish_reason in ("length", "max_tokens") else "missing_model_content",
-                                  diagnostics=response_meta)
+            token_exhausted = finish_reason in ("length", "max_tokens")
+            if token_exhausted or not isinstance(content, str) or not content.strip():
+                ceiling = self.model_max_tokens.get(self.model, self.max_tokens)
+                request_budget = self.effective_max_tokens
+                next_budget = min(ceiling, 16384, max(self.effective_max_tokens * 2,
+                                                     self.effective_max_tokens + 1))
+                can_recover = token_exhausted and self.effective_max_tokens < ceiling
+                if can_recover:
+                    self.effective_max_tokens = next_budget
+                    self.max_tokens = next_budget
+                raise PublicError(
+                    "Invalid completion", "Provider returned no usable model content.",
+                    "token_limit_exhaustion" if token_exhausted else "missing_model_content",
+                    diagnostics={
+                        **response_meta,
+                        "effective_token_budget": request_budget,
+                        "next_token_budget": next_budget if token_exhausted else None,
+                        "recovery_scheduled": can_recover,
+                    },
+                    retryable=can_recover,
+                )
             if time.monotonic() >= self.deadline:
                 raise PublicError("Temporarily unavailable", "Public trial deadline reached.")
             actual = data.get("model")

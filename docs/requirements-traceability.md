@@ -1,5 +1,9 @@
 # Requirements traceability
 
+Turn 10G adds bounded public-provider recovery and validated model-specific token ceilings
+without changing the academic routing, review, evidence or verdict contracts. See
+[Turn 10G verification](verification/turn-10g.md).
+
 [Specification](../SPECIFICATION.md) · [Project context](../CONTEXT.md) · [Audit trail](../AUDIT_TRAIL.md) · [Turn 10E.1 verification](verification/turn-10e1.md) · [Case-pack compliance](case-pack-compliance.md)
 
 This table maps every requirement in [SPECIFICATION.md](../SPECIFICATION.md) to current
