@@ -145,3 +145,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 09B.1 — submission enforcement
 
 | Turn 09B.1 | Safe reset, stale-submission invalidation and backend canonical-hash gate | `tribunal/ui/dossier.py`, `tribunal/ui/state.py` | charge-sheet tests and readiness regression | Implemented offline; durable persistence remains deferred | Full provenance propagation remains deferred |
+
+### Turn 09B.2 — portable audit validation
+
+| Turn 09B.2 | Safe bounded audit ZIP validation and submission metadata binding | `tribunal/imported_trials.py`, `tribunal/ui/dossier.py`, `tribunal/ui/state.py` | focused offline suite and full suite | Implemented offline; no external storage or live execution | Full restore UI remains future work |

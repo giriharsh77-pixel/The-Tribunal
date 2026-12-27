@@ -476,6 +476,10 @@ def execute_trial(provider: str, *, confirmed: bool = False,
                     progress.empty()
                 else:
                     result = run_case(client, client, root, **kwargs)
+                submission = state.get("charge_sheet_submission")
+                if isinstance(result, dict) and isinstance(submission, dict):
+                    result["charge_sheet_submission"] = copy.deepcopy(submission)
+                    result["case_id"] = submission.get("case_id")
                 artifacts, bundle = _capture_audit(root)
                 state.result = result
                 state.result_mode = resolved_provider

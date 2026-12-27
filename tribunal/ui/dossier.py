@@ -183,6 +183,8 @@ def render_dossier() -> None:
     else:
         uploaded = st.file_uploader("Upload agreed-format JSON charge sheet",
                                     type=["json"], key=f"charge_sheet_upload_{st.session_state.get('_charge_sheet_upload_widget_version', 0)}")
+        if uploaded is None and st.session_state.get("_charge_sheet_upload_fingerprint") is not None:
+            _invalidate_charge_sheet()
         if uploaded is not None:
             uploaded_bytes = uploaded.getvalue()
             fingerprint = hashlib.sha256(uploaded_bytes).hexdigest()

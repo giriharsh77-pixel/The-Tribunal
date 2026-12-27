@@ -770,3 +770,10 @@ Corrected Streamlit reset and stale-submission handling: method changes, replace
 changes, malformed/oversized uploads and reset clear active submission and confirmations
 without deleting trial history. Academic execution validates the submitted canonical case
 hash before provider construction. No live calls were made.
+
+## Turn 09B.2 portable import and provenance
+
+Turn 09B.2 adds bounded in-memory validation for user-imported audit ZIPs and binds the
+validated submission record to completed runtime results. Imported bundles are explicitly
+untrusted and read-only; checksum integrity is not authenticity. No live calls or historical
+run changes were made.

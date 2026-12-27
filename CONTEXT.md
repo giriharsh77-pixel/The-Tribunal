@@ -196,3 +196,10 @@ from `tribunal/facts.py`.
 Charge-sheet submission is now fail-closed at backend execution: only a valid TRB-JS-001
 submission with the canonical content hash can enter academic provider setup. UI reset and
 replacement-input transitions clear stale submission and live confirmation state.
+
+## Turn 09B.2 status
+
+Uploaded-file removal now invalidates active submission state. Completed runtime results
+carry the validated charge-sheet submission metadata. Portable audit ZIP validation is
+available through `tribunal.imported_trials` without extraction or provider calls; durable
+cross-session storage remains file-based and user-managed.

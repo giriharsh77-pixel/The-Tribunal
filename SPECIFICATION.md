@@ -465,3 +465,9 @@ is validated and never treated as executable instructions.
 Academic execution requires a valid submitted charge-sheet record matching the canonical
 TRB-JS-001 content hash before provider construction. Submission changes invalidate stale
 confirmation; reset is a UI-only state transition and preserves completed trial evidence.
+
+## Turn 09B.2 portable evidence
+
+Audit bundles imported by users are bounded, allowlisted, checksum-checked and read-only.
+They are labelled user-imported and untrusted. Imported evidence cannot restore credentials,
+execution permissions or quota state and does not establish provider authenticity.
