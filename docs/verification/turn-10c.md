@@ -19,3 +19,8 @@ passed**. Ruff critical checks and `git diff --check` passed. No live calls were
 Focused reviewer contract tests: **9 passed**. Full CI-style offline suite: **295 passed**.
 Ruff critical checks and `git diff --check` passed. Reviewer recovery was corrected to keep
 ISO-07-compatible structured payloads and preserve semantic findings.
+
+## Turn 10C.3 verification
+
+Focused reviewer-contract tests: **5 passed**. Full CI-style offline suite: **296 passed**.
+Ruff critical checks and `git diff --check` passed. No live calls were made.

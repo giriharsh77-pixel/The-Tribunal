@@ -921,3 +921,30 @@ Reviewer corrective re-reviews now serialize the exact assignment/input/draft JS
 contract guidance is embedded inside the assignment string. Original actionable semantic
 findings are preserved when a corrective review fixes only a structural contradiction. No
 live calls were made.
+
+## Turn 10C.3 reviewer recovery
+
+Persistent reviewer-only contract contradictions now terminate after one corrective
+same-draft review rather than regenerating the participant repeatedly. Original reviewer
+records are retained, and observed impossible JSON transport allegations are detected using
+category/path/claim/evidence context without flagging ordinary semantic trailing-sentence
+criticism.
+
+## Turn 10C.3 — Independent verification correction
+
+Independent scripted reviewer testing reproduced persistent
+reviewer contradictions consuming nine invocations and incomplete
+parent-generation linkage for corrective reviewer calls.
+
+A focused correction distinguishes actionable semantic findings
+from reviewer contract contradictions and retains both initial
+and corrective reviewer call identifiers.
+
+Independent temporary-copy verification:
+- Persistent reviewer contradiction: three invocations.
+- Reviewer child-call linkage: 2/2.
+- Overall isolation report: PASS.
+- Focused regression tests: 17 passed.
+
+No live execution was performed during this verification.
+Full corrected-suite verification remains subject to CI.

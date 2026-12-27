@@ -442,6 +442,7 @@ def call_with_validation(
             )
             original_review_output = review.get("output") or {}
             review_contract_errors = _review_contract_errors(obj, original_review_output)
+            original_review_record = deepcopy(review)
             if review_contract_errors and max_retries > 0:
                 # Reviewer-contract recovery rechecks the identical draft; it
                 # must not consume an advocate/judge generation retry.
@@ -478,6 +479,7 @@ def call_with_validation(
                                 merged.append(finding)
                         corrected[category] = merged
                 review["output"] = corrected
+                review["original_review"] = original_review_record
             if audit is not None:
                 audit.emit_event(
                     "review_completed", stage=stage, agent=agent,
@@ -495,7 +497,9 @@ def call_with_validation(
             )
             attempt["pack_review"] = review
             review_call_ids = [
-                a.get("call_id") for a in review.get("attempts", [])
+                a.get("call_id")
+                for record in (review.get("original_review", {}), review)
+                for a in record.get("attempts", [])
                 if isinstance(a, dict) and a.get("call_id")
             ]
             if call_id is not None:
@@ -520,8 +524,16 @@ def call_with_validation(
                 if contract_errors:
                     errors.extend(contract_errors)
                     attempt["validation_outcome"] = "reviewer_contract_error"
-                    attempt["retry_status"] = "retry_scheduled" if has_more else "exhausted"
+                    attempt["errors"] = sanitize_value(errors)
+                    semantic_findings = any(
+                        not _review_contract_errors(obj, {key: [finding]})
+                        for key, findings in output.items()
+                        for finding in findings
+                    )
+                    attempt["retry_status"] = "retry_scheduled" if semantic_findings and has_more else "exhausted"
                     review_outcome = "failed"
+                    if not semantic_findings:
+                        force_break = True
                 elif not errors:
                     attempt["validation_outcome"] = "validated"
                     attempt["retry_status"] = "accepted"
@@ -640,9 +652,16 @@ def _review_contract_errors(draft: dict, review: dict) -> List[str]:
                 continue
             path = finding.get("path")
             explanation = str(finding.get("explanation", "")).lower()
+            claim = str(finding.get("claim", "")).lower()
+            evidence = str(finding.get("evidence", "")).lower()
             if path == "/strongest_against/facts":
                 errors.append("reviewer_contract_error: strongest_against.facts is not an authoritative field")
             impossible_transport = (
+                path == "/"
+                and finding.get("category") in {"missing_field", "invalid_json"}
+                and ("json" in claim or "parsing" in evidence)
+                and ("extra data" in evidence or "trailing data" in explanation)
+            ) or (
                 "raw json" in explanation
                 or "json parsing" in explanation
                 or "characters after the closing brace" in explanation
