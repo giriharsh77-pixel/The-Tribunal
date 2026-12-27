@@ -914,3 +914,10 @@ Reviewer contract contradictions are now retried against the unchanged draft wit
 review lifecycle rather than consuming a generation retry. Final-generation repair planning
 accounts for remaining attempts, and transport contradiction detection no longer treats
 ordinary trailing-sentence semantic criticism as a JSON defect. Offline only.
+
+## Turn 10C.2 reviewer isolation
+
+Reviewer corrective re-reviews now serialize the exact assignment/input/draft JSON envelope;
+contract guidance is embedded inside the assignment string. Original actionable semantic
+findings are preserved when a corrective review fixes only a structural contradiction. No
+live calls were made.

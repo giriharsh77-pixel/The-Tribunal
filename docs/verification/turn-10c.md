@@ -13,3 +13,9 @@ remain unverified.
 
 Focused reviewer/recovery tests: **9 passed**. Complete CI-style offline suite: **295
 passed**. Ruff critical checks and `git diff --check` passed. No live calls were made.
+
+## Turn 10C.2 verification
+
+Focused reviewer contract tests: **9 passed**. Full CI-style offline suite: **295 passed**.
+Ruff critical checks and `git diff --check` passed. Reviewer recovery was corrected to keep
+ISO-07-compatible structured payloads and preserve semantic findings.

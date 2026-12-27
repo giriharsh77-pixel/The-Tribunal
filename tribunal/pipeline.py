@@ -440,20 +440,44 @@ def call_with_validation(
                 parent_call_id=call_id,
                 emit_lifecycle=False,
             )
-            review_contract_errors = _review_contract_errors(obj, review.get("output") or {})
+            original_review_output = review.get("output") or {}
+            review_contract_errors = _review_contract_errors(obj, original_review_output)
             if review_contract_errors and max_retries > 0:
                 # Reviewer-contract recovery rechecks the identical draft; it
                 # must not consume an advocate/judge generation retry.
+                recovery_assignment = json.loads(assignment)
+                recovery_assignment["assignment"] = (
+                    recovery_assignment["assignment"]
+                    + "\n\nReviewer contract correction guidance (apply only to this review):\n- "
+                    + "\n- ".join(review_contract_errors)
+                )
                 review = call_with_validation(
                     client, prompts.PACK_REVIEW_SYSTEM,
-                    assignment + "\n\nCORRECT THE REVIEW CONTRACT:\n- "
-                    + "\n- ".join(review_contract_errors),
+                    json.dumps(recovery_assignment, ensure_ascii=False),
                     _validate_review, max_retries=0, temperature=0.0,
                     review_pack=False, stage="pack_review", agent=agent,
                     trial=trial, route=("grader", "pack"), audit=audit,
                     prompt_variant="pack_review", visible_context={},
                     parent_call_id=call_id, emit_lifecycle=False,
                 )
+                # A corrective re-review cannot erase actionable findings from
+                # the original response merely because it corrected its schema
+                # claim. Preserve those findings for the normal correction gate.
+                corrected = review.get("output") if isinstance(review.get("output"), dict) else {}
+                for category, findings in original_review_output.items():
+                    if not isinstance(findings, list):
+                        continue
+                    preserved = [
+                        finding for finding in findings
+                        if not _review_contract_errors(obj, {category: [finding]})
+                    ]
+                    if preserved:
+                        merged = []
+                        for finding in [*preserved, *(corrected.get(category) or [])]:
+                            if finding not in merged:
+                                merged.append(finding)
+                        corrected[category] = merged
+                review["output"] = corrected
             if audit is not None:
                 audit.emit_event(
                     "review_completed", stage=stage, agent=agent,
