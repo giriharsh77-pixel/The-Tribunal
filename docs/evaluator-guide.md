@@ -24,3 +24,7 @@ of model quality or philosophical correctness.
 Audit bundles are user-managed portable evidence. Imported bundles are validated for internal
 integrity and displayed as untrusted; checksum agreement does not establish authenticity.
 Automatic durable storage and full restored-session navigation remain unavailable.
+
+Standard academic execution is reported as structurally complete but semantically unreviewed
+when no auxiliary reviewer calls are configured. Enhanced semantic review is a separate
+advanced mode and is not presented as equivalent controlled evidence.

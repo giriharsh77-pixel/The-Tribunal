@@ -28,7 +28,7 @@ from tribunal.safeguards import (
 
 
 def test_standard_trial_minimum_and_bounded_limits(monkeypatch):
-    assert MIN_STANDARD_MODEL_CALLS == 14
+    assert MIN_STANDARD_MODEL_CALLS == 7
     assert DEFAULT_MAX_MODEL_CALLS >= MIN_STANDARD_MODEL_CALLS
     limits = ExecutionLimits()
     assert limits.max_retries <= MAX_BOUNDED_RETRIES

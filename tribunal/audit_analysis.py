@@ -377,6 +377,7 @@ def inspect_context_isolation(context: Optional[dict], results: Optional[dict] =
     adv_calls = [c for c in calls if c.get("stage") == "advocate"]
     judge_calls = [c for c in calls if c.get("stage") == "judge"]
     review_calls = [c for c in calls if c.get("stage") == "pack_review"]
+    standard = results.get("review_policy") == "standard_academic"
     adv_ids = _ids(adv_calls)
     judge_ids = _ids(judge_calls)
     review_ids = _ids(review_calls)
@@ -574,7 +575,13 @@ def inspect_context_isolation(context: Optional[dict], results: Optional[dict] =
         ))
 
     # ISO-07: reviewers receive only assignment, input and draft.
-    if not review_calls:
+    if not review_calls and standard:
+        checks.append(_check(
+            "ISO-07", "Reviewer boundary is not applicable to standard academic execution.",
+            "NOT_APPLICABLE", {"review_call_count": 0}, all_ids,
+            "Standard academic policy intentionally performs no auxiliary semantic review.",
+        ))
+    elif not review_calls:
         checks.append(_check(
             "ISO-07", "Reviewers receive only the permitted assignment, input and draft fields.",
             "UNVERIFIED", {"review_call_count": 0}, all_ids,

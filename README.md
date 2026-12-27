@@ -383,3 +383,7 @@ validation rejection; no fields are fabricated.
 See the [Professor evaluator guide](docs/evaluator-guide.md) and [Turn 09A design
 specification](docs/design-specification.md). Case Dossier now supports explicit official
 charge-sheet submission or validated agreed-format JSON before courtroom configuration.
+
+Standard public academic runs require seven minimum model calls: four advocates and three
+judges. Enhanced semantic review, when selected for advanced evaluation, requires its
+additional reviewer budget and is reported separately from structural completion.

@@ -962,3 +962,11 @@ Standard academic results now record `reviewed: false` and semantic review `not_
 while remaining completed when all seven structural validations pass. Enhanced runs retain
 reviewed status. Review policy and verification status are persisted in context, manifest
 and results. No live calls were made.
+
+## Turn 10D.2 final correctness
+
+Completed standard reports now distinguish execution completion, structural validation,
+semantic review not performed and human verification not performed. Standard public minimum
+call validation is seven; enhanced requirements remain fourteen. ISO-07 is not applicable
+for intentional standard runs without reviewer calls, and standard retry prompts retain the
+previous draft and validation errors.

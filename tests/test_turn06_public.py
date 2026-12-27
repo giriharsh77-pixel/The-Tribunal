@@ -24,7 +24,7 @@ SETTINGS = {"TRIBUNAL_PUBLIC_FREE_ENABLED": "true", "OPENROUTER_API_KEY": "fake-
     ({"TRIBUNAL_PUBLIC_FREE_ENABLED": "false"}, False),
     ({"TRIBUNAL_BASE_URL": "https://example.invalid"}, False),
     ({"OPENROUTER_API_KEY": "", "GEMINI_API_KEY": "fake-other"}, False),
-    ({"TRIBUNAL_PUBLIC_MAX_CALLS": "13"}, False),
+    ({"TRIBUNAL_PUBLIC_MAX_CALLS": "6"}, False),
 ])
 def test_public_readiness(extra, ready):
     from tribunal.public_free import readiness
@@ -159,7 +159,7 @@ def test_public_settings_rejects_paid_model_and_endpoint_override():
     with pytest.raises(PublicError, match="endpoint"):
         Settings.load(_base_settings() | {"TRIBUNAL_BASE_URL": "https://evil.example/v1"})
     with pytest.raises(PublicError, match="MAX_CALLS"):
-        Settings.load(_base_settings() | {"TRIBUNAL_PUBLIC_MAX_CALLS": "13"})
+        Settings.load(_base_settings() | {"TRIBUNAL_PUBLIC_MAX_CALLS": "6"})
     with pytest.raises(PublicError, match="COOLDOWN_SECONDS"):
         Settings.load(_base_settings() | {"TRIBUNAL_PUBLIC_COOLDOWN_SECONDS": "0"})
 

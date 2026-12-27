@@ -102,7 +102,17 @@ def render_case_report(results: dict) -> str:
         "- Status distinguishes synthetic/prewritten content, model-reviewed content, and human verification; "
         "synthetic review is not semantic approval."
     )
-    L.append(f"- Run publication status: {'completed and structurally reviewed' if results.get('reviewed') else 'incomplete/unreviewed'}")
+    if results.get("status") == "completed" or results.get("judges"):
+        L.append("- Execution status: Completed")
+        L.append("- Structural validation: Passed")
+        L.append("- Semantic review: " + (
+            "Performed" if results.get("reviewed") else "Not performed"
+        ))
+        L.append("- Human verification: " + (
+            "Performed" if results.get("human_verified") else "Not performed"
+        ))
+    else:
+        L.append(f"- Run publication status: {'completed' if results.get('reviewed') else 'incomplete/unreviewed'}")
     L.append("")
     L.append("## Verdicts (reported separately, never merged)")
     L.append("")

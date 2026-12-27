@@ -1,9 +1,10 @@
-# Turn 10D.1 Verification
+# Turn 10D.1/10D.2 Verification
 
-- Focused policy/UI tests: **3 passed**
+- Focused report, readiness and policy tests: **19 passed**
 - Complete CI-style offline suite: **297 passed**
 - Critical Ruff checks: **passed**
 - `git diff --check`: **passed**
 
-Standard academic provenance now distinguishes structural completion from semantic review.
+Standard execution reports completion separately from semantic review, uses a seven-call
+minimum, and marks ISO-07 not applicable when no reviewer calls are intentionally configured.
 No live calls were made.
