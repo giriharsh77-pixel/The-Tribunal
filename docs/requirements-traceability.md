@@ -165,3 +165,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 10C — reviewer contract
 
 | Turn 10C | Deterministic/semantic review boundary and contradiction rejection | `tribunal/prompts.py`, `tribunal/pipeline.py` | `tests/test_turn10c_reviewer_contract.py` | Verified offline | Genuine live retry behavior remains unverified |
+
+### Turn 10D — standard academic policy
+
+| Turn 10D | Explicit standard versus enhanced review policy | `tribunal/pipeline.py`, `tribunal/ui/state.py` | `tests/test_turn10d_standard_policy.py` and full suite | Verified offline | Genuine live completion remains unverified |

@@ -731,7 +731,8 @@ def _affirmative_observation(text: str) -> bool:
 def run_advocate(client, key: str, max_retries: int = 2,
                  temperature: Optional[float] = None,
                  trial_id: Optional[str] = None,
-                 audit: Optional[TrialAudit] = None) -> dict:
+                 audit: Optional[TrialAudit] = None,
+                 review_pack: bool = True) -> dict:
     p = ADVOCATES[key]
     res = call_with_validation(
         client,
@@ -740,7 +741,7 @@ def run_advocate(client, key: str, max_retries: int = 2,
         lambda o: validate_advocate(o, key, strict=True),
         max_retries,
         temperature,
-        review_pack=True,
+        review_pack=review_pack,
         stage="advocate",
         agent=key,
         trial=trial_id,
@@ -801,7 +802,8 @@ def run_advocates(client, workers: int = 4, max_retries: int = 2,
                   temperature: Optional[float] = None,
                   out_dir: Optional[Path] = None,
                   trial_id: Optional[str] = None,
-                  audit: Optional[TrialAudit] = None) -> Dict[str, dict]:
+                  audit: Optional[TrialAudit] = None,
+                  review_pack: bool = True) -> Dict[str, dict]:
     _validate_retry_count(max_retries)
     if out_dir is not None:
         trial_id = trial_id or Path(out_dir).name
@@ -809,7 +811,7 @@ def run_advocates(client, workers: int = 4, max_retries: int = 2,
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {
             k: ex.submit(run_advocate, client, k, max_retries, temperature,
-                         trial_id, audit)
+                         trial_id, audit, review_pack)
             for k in keys
         }
         results = {k: f.result() for k, f in futs.items()}
@@ -875,6 +877,7 @@ def run_case(
     pricing: Optional[dict] = None,
     limits: Optional[ExecutionLimits] = None,
     submission: Optional[dict] = None,
+    review_policy: str = "enhanced_semantic_review",
 ) -> dict:
     _validate_retry_count(max_retries)
     limits = limits or ExecutionLimits.from_env()
@@ -896,13 +899,15 @@ def run_case(
     audit.advocate_order = list(order)
 
     try:
+        standard = review_policy == "standard_academic"
+        audit.emit_event("review_policy", policy=review_policy)
         adv = run_advocates(
             adv_client,
             max_retries=effective_retries,
             temperature=adv_temperature,
             out_dir=out_dir,
             trial_id=out_dir.name,
-            audit=audit,
+            audit=audit, review_pack=not standard,
         )
 
         audit.emit_event("judge_stage_started", stage="judge", order=order)
@@ -912,7 +917,7 @@ def run_case(
             order,
             max_retries=effective_retries,
             temperature=judge_temperature,
-            review_pack=True,
+            review_pack=not standard,
             trial_id=out_dir.name,
             audit=audit,
         )

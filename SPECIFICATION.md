@@ -489,3 +489,9 @@ approved or merged without validation.
 Deterministic validation owns JSON structure, required fields, types and cardinality. The
 semantic reviewer evaluates evidence, labels, restrictions, persona and substantive
 completeness, and must assess only the current validated draft.
+
+## Turn 10D standard academic execution
+
+Standard academic execution generates four independent advocate outputs and three independent
+judgments with strict deterministic validation and no auxiliary semantic reviewer calls.
+Enhanced semantic review is optional and must not be confused with standard controlled runs.

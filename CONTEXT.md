@@ -190,3 +190,10 @@ and prefers narrower paths. Ambiguous and unresolved review findings remain fail
 Selected-version routing and bounded complete-draft repair fallback were corrected. New
 offline regression tests cover both behaviors. The observed 27 December public-free failure
 remains documented as genuine evidence; no live rerun was performed.
+
+## Turn 10D status
+
+Public free academic execution uses standard review policy by default: four advocates and
+three judges, seven first-attempt generations and no auxiliary reviewer calls. Enhanced
+semantic review remains available for advanced/nonstandard paths; deterministic validation
+and completion gates remain strict.

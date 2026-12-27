@@ -454,7 +454,10 @@ def execute_trial(provider: str, *, confirmed: bool = False,
                 submission = state.get("charge_sheet_submission")
                 kwargs = dict(seed=0, on_event=on_event, limits=limits,
                               max_retries=limits.max_retries,
-                              submission=copy.deepcopy(submission))
+                              submission=copy.deepcopy(submission),
+                              review_policy=("standard_academic"
+                                             if provider == "public_free"
+                                             else "enhanced_semantic_review"))
                 if is_live:
                     started = time.monotonic()
                     progress = st.empty()

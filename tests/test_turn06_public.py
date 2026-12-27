@@ -133,7 +133,7 @@ def test_public_ui_http_and_bundle(monkeypatch, status):
         assert not at.exception
         assert at.session_state["audit_bundle"]
         if status == 200:
-            assert len(calls) == 14
+            assert len(calls) == 7
             assert len(at.session_state["result"]["judges"]) == 3
             assert "vendor/selected" in at.session_state["audit_artifacts"]["call_log.jsonl"].decode()
         else:

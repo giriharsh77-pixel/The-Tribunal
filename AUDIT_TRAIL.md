@@ -948,3 +948,10 @@ Independent temporary-copy verification:
 
 No live execution was performed during this verification.
 Full corrected-suite verification remains subject to CI.
+
+## Turn 10D standard academic policy
+
+Public free academic execution now supports an explicit standard_academic policy: seven
+participant generations with no auxiliary semantic reviewer calls. Enhanced semantic review
+remains available to nonstandard/advanced execution paths. Strict deterministic validation
+and complete seven-participant completion gates remain unchanged.
