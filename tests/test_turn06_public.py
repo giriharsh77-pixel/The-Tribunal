@@ -88,6 +88,9 @@ def test_public_ui_http_and_bundle(monkeypatch, status):
         TRIBUNAL_PUBLIC_SINGLE_MODEL="vendor/selected:free",
         TRIBUNAL_PUBLIC_REVIEWER_MODEL="vendor/selected:free",
     )
+    if status == 429:
+        # Retry-After (120s) must exceed this test trial's deadline.
+        settings["TRIBUNAL_PUBLIC_TRIAL_TIMEOUT_SECONDS"] = "90"
     monkeypatch.setattr(state, "server_secrets", lambda: settings)
     calls = []
 
