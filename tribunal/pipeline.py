@@ -440,6 +440,20 @@ def call_with_validation(
                 parent_call_id=call_id,
                 emit_lifecycle=False,
             )
+            review_contract_errors = _review_contract_errors(obj, review.get("output") or {})
+            if review_contract_errors and max_retries > 0:
+                # Reviewer-contract recovery rechecks the identical draft; it
+                # must not consume an advocate/judge generation retry.
+                review = call_with_validation(
+                    client, prompts.PACK_REVIEW_SYSTEM,
+                    assignment + "\n\nCORRECT THE REVIEW CONTRACT:\n- "
+                    + "\n- ".join(review_contract_errors),
+                    _validate_review, max_retries=0, temperature=0.0,
+                    review_pack=False, stage="pack_review", agent=agent,
+                    trial=trial, route=("grader", "pack"), audit=audit,
+                    prompt_variant="pack_review", visible_context={},
+                    parent_call_id=call_id, emit_lifecycle=False,
+                )
             if audit is not None:
                 audit.emit_event(
                     "review_completed", stage=stage, agent=agent,
@@ -482,6 +496,7 @@ def call_with_validation(
                 if contract_errors:
                     errors.extend(contract_errors)
                     attempt["validation_outcome"] = "reviewer_contract_error"
+                    attempt["retry_status"] = "retry_scheduled" if has_more else "exhausted"
                     review_outcome = "failed"
                 elif not errors:
                     attempt["validation_outcome"] = "validated"
@@ -541,7 +556,8 @@ def call_with_validation(
             break
         feedback = list(dict.fromkeys([*feedback, *errors]))
         draft_text = json.dumps(reviewed_base, ensure_ascii=False) if reviewed_base is not None else raw_text
-        use_targeted = bool(repair_paths) and not targeted_failed
+        remaining_after_next = max_retries - (i + 1)
+        use_targeted = bool(repair_paths) and not targeted_failed and remaining_after_next > 0
         if repair_paths and not use_targeted:
             repair_strategy = "complete_fallback"
         instruction = (
@@ -602,7 +618,13 @@ def _review_contract_errors(draft: dict, review: dict) -> List[str]:
             explanation = str(finding.get("explanation", "")).lower()
             if path == "/strongest_against/facts":
                 errors.append("reviewer_contract_error: strongest_against.facts is not an authoritative field")
-            if "malformed json" in explanation or "trailing" in explanation:
+            impossible_transport = (
+                "raw json" in explanation
+                or "json parsing" in explanation
+                or "characters after the closing brace" in explanation
+                or "markdown fence" in explanation
+            )
+            if impossible_transport:
                 errors.append("reviewer_contract_error: parsed validated draft cannot have transport trailing text")
             if path and isinstance(draft, dict):
                 try:

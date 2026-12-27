@@ -18,3 +18,11 @@ def test_semantic_findings_are_not_removed_by_contract_checks():
     review = {"evidence": [{"path": "/closing", "explanation": "unsupported evidence"}],
               "role": [], "required_output": []}
     assert _review_contract_errors(draft, review) == []
+
+
+def test_trailing_sentence_semantic_criticism_is_not_transport_error():
+    draft = {"closing": "A trailing sentence predicts an outcome."}
+    review = {"evidence": [{"path": "/closing",
+                            "explanation": "The trailing sentence makes an unsupported prediction."}],
+              "role": [], "required_output": []}
+    assert _review_contract_errors(draft, review) == []

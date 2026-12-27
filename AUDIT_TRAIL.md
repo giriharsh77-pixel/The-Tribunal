@@ -907,3 +907,10 @@ Reviewer instructions now state that drafts are deterministically validated befo
 review and prohibit invented parsing/transport defects or nonexistent strongest-against
 schema fields. Deterministic contract checks reject contradictory findings fail-closed while
 preserving semantic findings. Prompt version is turn-10c-v1.
+
+## Turn 10C.1 reviewer recovery
+
+Reviewer contract contradictions are now retried against the unchanged draft within the
+review lifecycle rather than consuming a generation retry. Final-generation repair planning
+accounts for remaining attempts, and transport contradiction detection no longer treats
+ordinary trailing-sentence semantic criticism as a JSON defect. Offline only.

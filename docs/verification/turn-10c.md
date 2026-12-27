@@ -8,3 +8,8 @@
 The latest genuine live trial remains documented as failed after three approved advocates;
 no live rerun was performed. Complete live reviewer recovery and both live academic versions
 remain unverified.
+
+## Turn 10C.1 verification
+
+Focused reviewer/recovery tests: **9 passed**. Complete CI-style offline suite: **295
+passed**. Ruff critical checks and `git diff --check` passed. No live calls were made.
