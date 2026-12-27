@@ -175,6 +175,8 @@ Configuration keys (all server-side, via environment or Streamlit Secrets):
 | `TRIBUNAL_PUBLIC_MAX_CALLS` | Per-trial model-call budget (bounded to 14–60) | `24` |
 | `TRIBUNAL_PUBLIC_MAX_RETRIES` | Bounded corrective retries (0–5) | `2` |
 | `TRIBUNAL_PUBLIC_COOLDOWN_SECONDS` | Per-session cooldown after a trial (1–86400) | `300` |
+| `TRIBUNAL_PUBLIC_REASONING_ENABLED` | Include optional reasoning when true | unset |
+| `TRIBUNAL_PUBLIC_OMIT_REASONING_MODELS` | Comma-separated model IDs that omit reasoning | unset |
 
 Rejections at the configuration boundary: the enable flag must be `true`; the key must be
 present; each configured model must match `vendor/model:free` (never `openrouter/free`, an

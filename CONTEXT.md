@@ -56,14 +56,11 @@ passed for both versions with separate verdicts, stability/order/ablation and pe
 evaluations passed, Streamlit AppTests passed, and `runs/` artifacts are unchanged. Record:
 [development log](docs/development/turn-07.md) · [verification](docs/verification/turn-07b.md).
 
-## Turn 06B coding model provenance · 23 December 2026
+## Turn 06B/06C provenance
 
-This build was performed in OpenCode using `openai/gpt-5.6-luna-fast`, switched because of
-previous coding-model quota limitations. Historical model attribution is preserved.
-
-Final Turn 06B verification: 164 tests passed in 58.79s; mock batch smoke with two shuffled
-repetitions passed. No live calls, secrets, historical-run edits, commit, push or deployment
-occurred.
+Turn 06B used `openai/gpt-5.6-luna-fast` because of coding-model quota limitations; historical
+attribution is preserved. Turn 06B/06C offline verification passed with mock smoke and strict
+admission-ID regressions; no live calls, secrets, historical-run edits, commit or deployment.
 
 ## Turn 06C status
 
@@ -190,10 +187,13 @@ Public free academic execution uses standard review policy by default: four advo
 
 Standard academic completed runs distinguish structural validation from semantic review: reviewed is false and semantic review is not performed. Enhanced runs retain semantic review status. Review policy is persisted in runtime context, manifest and results.
 
-## Turns 10D.3–10E.1 status
+## Turns 10D.3–10F status
 
 Standard retries retain prior drafts and validation errors; courtroom disclosures distinguish
 seven-call standard from fourteen-call enhanced execution. Full judge handling uses stable
 judge-specific IDs with canonical reconstruction and exact legacy compatibility. Recovery used
 OpenCode `openai/gpt-5.6-luna`; offline ID-only coverage includes Kant, Mill and Arendt. The
 genuine Kant failure remains unreplayed.
+Turn 10F adds per-model public-lane reasoning omission; Flint is omitted by default and other
+models can be listed server-side. The original Version 2 HTTP 400/429 observations remain
+diagnostic evidence only; no live replay was performed.

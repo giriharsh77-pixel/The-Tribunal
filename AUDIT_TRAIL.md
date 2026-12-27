@@ -1,5 +1,13 @@
 # Tribunal audit trail
 
+## Turn 10F model compatibility
+
+2026-12-28 · Added server-controlled per-model omission of the optional public-lane reasoning
+parameter. Flint is omitted by default; additional fixed free model IDs may be listed with
+`TRIBUNAL_PUBLIC_OMIT_REASONING_MODELS`. Version 1's global reasoning setting is otherwise
+unchanged. The original Version 2 HTTP 400/429 observations remain unconfirmed diagnostics;
+no live replay was performed.
+
 ## Turn 10E.1 recovery
 
 2026-12-28 · OpenCode `openai/gpt-5.6-luna` recovered the interrupted Turn 10E.1 work from

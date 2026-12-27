@@ -136,6 +136,7 @@ class Settings:
     max_tokens: int = 4096
     reasoning_enabled: Optional[bool] = None
     json_mode: bool = False
+    omit_reasoning_models: tuple = ()
 
     @classmethod
     def load(cls, secrets, env=None, version=None):
@@ -242,6 +243,12 @@ class Settings:
                 raise PublicError("Configuration required", f"Set public {name} to true or false.")
             return raw.lower() == "true"
 
+        raw_omit = get("TRIBUNAL_PUBLIC_OMIT_REASONING_MODELS", "")
+        omit_reasoning_models = tuple(
+            _validate_free_id(value.strip(), "TRIBUNAL_PUBLIC_OMIT_REASONING_MODELS")
+            for value in raw_omit.split(",") if value.strip()
+        )
+
         limits = ExecutionLimits(max_model_calls=number("MAX_CALLS", 24, MIN_STANDARD_MODEL_CALLS, 60),
                                  max_retries=number("MAX_RETRIES", 2, 0, 5),
                                  request_timeout_seconds=number("REQUEST_TIMEOUT_SECONDS", 60, 1, 120),
@@ -252,7 +259,8 @@ class Settings:
                    reviewer_model=reviewer_model,
                    max_tokens=number("MAX_TOKENS", 4096, 1, 16384),
                    reasoning_enabled=flag("REASONING_ENABLED"),
-                   json_mode=bool(flag("JSON_MODE", False)))
+                   json_mode=bool(flag("JSON_MODE", False)),
+                   omit_reasoning_models=omit_reasoning_models)
 
     def assignment(self, version=None):
         """The shared model-assignment contract for this configuration."""
@@ -400,6 +408,8 @@ def _quota_report(trial: PublicTrial) -> dict:
         "requests_last_minute": window,
         "rate_limit_per_minute": 15,
         "provider_backoff_active": blocked,
+        "reasoning_enabled": trial.settings.reasoning_enabled,
+        "reasoning_omitted_models": list(trial.settings.omit_reasoning_models),
         "active_lease": active,
         "deadline_remaining_seconds": round(max(0.0, trial.deadline - now), 1),
         "note": (
@@ -528,6 +538,13 @@ class PublicClient:
         self.model_selection = "free_router" if self.model == "openrouter/free" else "fixed_free"
         self.max_tokens = settings.max_tokens
         self.reasoning_enabled = settings.reasoning_enabled
+        # Flint rejected the optional reasoning parameter in the observed
+        # diagnostic.  Other models can be administrator-listed without
+        # changing the global Version 1 setting.
+        self.reasoning_omitted = (
+            self.model == "recursive/flint-v1.1:free"
+            or self.model in settings.omit_reasoning_models
+        )
         self.json_mode = settings.json_mode
 
     @property
@@ -554,7 +571,7 @@ class PublicClient:
                                                                         "request": 0}}}
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}
-        if self.reasoning_enabled is not None:
+        if self.reasoning_enabled is not None and not self.reasoning_omitted:
             payload["reasoning"] = {"enabled": self.reasoning_enabled}
         _notify_request(payload)
         connection = HTTPSConnection(HOST, timeout=min(cfg.limits.request_timeout_seconds,
