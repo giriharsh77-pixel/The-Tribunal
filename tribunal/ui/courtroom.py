@@ -8,7 +8,8 @@ import streamlit as st
 from .. import recorded, public_free, llm, routing
 from ..facts import CASE_ID, FACT_TITLES, FACTS
 from ..profiles import ADVOCATES, JUDGES
-from ..safeguards import MAX_BOUNDED_RETRIES, MIN_STANDARD_MODEL_CALLS, assert_live_execution_allowed
+from ..safeguards import (MAX_BOUNDED_RETRIES, MIN_ENHANCED_MODEL_CALLS,
+                          MIN_STANDARD_MODEL_CALLS, assert_live_execution_allowed)
 from . import components
 from .components import empty_state, esc
 from .state import (
@@ -314,8 +315,8 @@ def render_courtroom() -> None:
     if limit_error:
         st.error(f"Server-side execution limits are invalid: {limit_error}")
     limits_text = (
-        f"Standard trial minimum: {MIN_STANDARD_MODEL_CALLS} model calls (4 advocates + 3 judges, "
-        "each with an assignment review) before retries. "
+        f"Standard trial minimum: {MIN_STANDARD_MODEL_CALLS} model calls (4 advocates + 3 judges); "
+        f"enhanced review minimum: {MIN_ENHANCED_MODEL_CALLS}. "
         f"Server caps: {limits.max_model_calls if limits else 'unavailable'} calls and "
         f"{limits.max_retries if limits else 'unavailable'} bounded retries "
         f"(hard retry bound {MAX_BOUNDED_RETRIES})."
@@ -373,7 +374,7 @@ def render_courtroom() -> None:
         try:
             assert_live_execution_allowed(llm.config_lookup("TRIBUNAL_OPERATOR_ID", secrets=secrets),
                                           secrets=secrets)
-            private_ready = disclosure["configured"] and limits and limits.max_model_calls >= MIN_STANDARD_MODEL_CALLS
+            private_ready = disclosure["configured"] and limits and limits.max_model_calls >= MIN_ENHANCED_MODEL_CALLS
         except llm.LLMError:
             pass
         if not private_ready:
@@ -389,7 +390,7 @@ def render_courtroom() -> None:
         st.warning(
             "Live provider selected. No live request is sent until you explicitly confirm below "
             "and press the enabled live run button. Credentials are never displayed in the browser. "
-            f"A standard trial makes at least {MIN_STANDARD_MODEL_CALLS} model calls before retries "
+            f"An enhanced private trial makes at least {MIN_ENHANCED_MODEL_CALLS} model calls before retries "
             "(subject to server caps) and may incur provider charges; this app does not estimate "
             "costs or guarantee provider availability."
         )
@@ -403,7 +404,7 @@ def render_courtroom() -> None:
     # --- Confirmation ---
     st.checkbox(
         "I confirm I want this session to send live provider calls for a full Tribunal trial "
-        "(at least 14 calls before retries, subject to server caps).",
+        f"(at least {MIN_ENHANCED_MODEL_CALLS} calls before retries, subject to server caps).",
         key="confirm_live",
         on_change=_sync_confirmation,
         disabled=not is_live or running,
@@ -423,7 +424,7 @@ def render_courtroom() -> None:
                 f"· one trial at a time · 15 requests/minute. Free-model availability is not guaranteed."
             )
         except public_free.PublicError:
-            st.caption("OpenRouter · mode: live · public free-only · minimum 14 calls; no requests authorized.")
+            st.caption(f"OpenRouter · mode: live · public free-only · minimum {MIN_STANDARD_MODEL_CALLS} calls; no requests authorized.")
         st.info(
             f"{readiness}: {why} Remaining provider quota is unknown. Free models may be unavailable."
         )

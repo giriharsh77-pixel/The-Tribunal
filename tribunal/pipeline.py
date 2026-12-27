@@ -607,7 +607,7 @@ def call_with_validation(
         )
         prompt_user = (
             user
-            + ("\n\nYOUR PREVIOUS DRAFT:\n" + draft_text if review_pack else "")
+            + "\n\nYOUR PREVIOUS DRAFT:\n" + draft_text
             + "\n\nYOUR PREVIOUS ANSWER WAS REJECTED FOR THESE REASONS:\n- "
             + "\n- ".join(feedback)
             + "\nEarlier findings are reminders: retain corrections already made.\n" + instruction

@@ -970,3 +970,10 @@ semantic review not performed and human verification not performed. Standard pub
 call validation is seven; enhanced requirements remain fourteen. ISO-07 is not applicable
 for intentional standard runs without reviewer calls, and standard retry prompts retain the
 previous draft and validation errors.
+
+## Turn 10D.3 final corrections
+
+Standard retries now always include the rejected participant's prior draft and precise
+validation errors, independent of semantic review policy. Courtroom disclosures distinguish
+seven-call standard execution from fourteen-call enhanced/private execution. Behavioral
+coverage was added for the retry context and policy wiring; no live calls were made.
