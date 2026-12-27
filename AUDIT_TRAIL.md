@@ -850,3 +850,21 @@ Targeted repair now switches to bounded complete-draft fallback after a malforme
 response and extracts only requested paths onto the reviewed base. Public quota reservations
 support deterministic bounded waiting through injected clock/sleeper functions while default
 production saturation remains fail-fast. Offline tests only; no live calls were made.
+
+## Turn 10B.1 quota waiting
+
+PublicQuota active reservations now resolve clock and sleeper defaults at call time and wait
+for rolling-window/provider-backoff capacity subject to trial deadline. Readiness remains
+nonblocking. Offline deterministic scheduler coverage was added; no live calls were made.
+
+## Turn 10B.1 — Independent verification correction
+
+Independent offline testing confirmed production rolling-window
+waiting and identified unnecessary waiting during provider-only
+backoff when fewer than 15 requests were present.
+
+Corrected the window calculation to apply only when saturated.
+The proposed correction passed 50 focused offline tests in an
+independent temporary repository copy.
+
+No live model calls were performed during verification.

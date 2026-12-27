@@ -334,7 +334,11 @@ class PublicQuota:
         if now < cooldown_until:
             raise PublicError("Temporarily unavailable", "Session cooldown active. Try again later.")
 
-    def reserve(self, client, *, clock=time.monotonic, wait=time.sleep):
+    def reserve(self, client, *, clock=None, wait=None):
+        # Resolve defaults at call time so tests and embedders can inject a
+        # deterministic clock/sleeper without changing production behavior.
+        clock = time.monotonic if clock is None else clock
+        wait = time.sleep if wait is None else wait
         trial = getattr(client, "trial", None)
         if not isinstance(trial, PublicTrial):
             raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
@@ -351,10 +355,10 @@ class PublicQuota:
                 if now < blocked_until or len(self.requests) >= 15:
                     earliest = max(
                         blocked_until,
-                        (self.requests[0] + 60) if self.requests else now,
+                        (self.requests[0] + 60) if len(self.requests) >= 15 else now,
                     )
                     remaining = trial.deadline - now
-                    if earliest > now and earliest - now < remaining and wait is not time.sleep:
+                    if earliest > now and earliest - now < remaining:
                         delay = earliest - now
                     else:
                         raise PublicError("Quota exhausted", "Quota exhausted: trial request window or deadline exhausted.",

@@ -15,3 +15,6 @@ remain future reliability work.
 Turn 10B focused behavioral tests passed, including repair fallback and deterministic quota
 waiting. Full CI-style offline verification passed after preserving legacy fail-fast behavior
 for the default production sleeper.
+
+Turn 10B.1 changed production active-reservation behavior from fail-fast to bounded waiting;
+legacy immediate-rejection coverage was narrowed to explicitly injected nonblocking waits.

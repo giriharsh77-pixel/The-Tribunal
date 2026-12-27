@@ -423,7 +423,12 @@ def test_shared_request_window_is_not_multiplied_by_seven_clients():
                 client.participant_client(PARTICIPANTS[i % len(PARTICIPANTS)])
             )
         with pytest.raises(public_free.PublicError, match="Quota exhausted"):
-            public_free.quota.reserve(client.reviewer_client)
+            public_free.quota.reserve(
+                client.reviewer_client,
+                wait=lambda _: (_ for _ in ()).throw(
+                    public_free.PublicError("Quota exhausted", "Quota exhausted: test nonblocking wait")
+                ),
+            )
 
 
 def test_concurrent_reservations_are_atomic_across_participants():
@@ -478,7 +483,12 @@ def test_http_429_backoff_blocks_every_participant_not_only_the_caller(
             client.participant_client("kant").complete("s", "u")
         assert public_free.quota.blocked_until > 0
         with pytest.raises(public_free.PublicError):
-            public_free.quota.reserve(client.participant_client("jon"))
+            public_free.quota.reserve(
+                client.participant_client("jon"),
+                wait=lambda _: (_ for _ in ()).throw(
+                    public_free.PublicError("Quota exhausted", "Quota exhausted: test backoff")
+                ),
+            )
 
 
 def test_trial_deadline_is_shared_and_cooldown_is_reported():
