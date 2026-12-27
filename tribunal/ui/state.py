@@ -451,7 +451,10 @@ def execute_trial(provider: str, *, confirmed: bool = False,
             else:
                 client = llm.make_client("mock")
             try:
-                kwargs = dict(seed=0, on_event=on_event, limits=limits, max_retries=limits.max_retries)
+                submission = state.get("charge_sheet_submission")
+                kwargs = dict(seed=0, on_event=on_event, limits=limits,
+                              max_retries=limits.max_retries,
+                              submission=copy.deepcopy(submission))
                 if is_live:
                     started = time.monotonic()
                     progress = st.empty()
@@ -476,7 +479,6 @@ def execute_trial(provider: str, *, confirmed: bool = False,
                     progress.empty()
                 else:
                     result = run_case(client, client, root, **kwargs)
-                submission = state.get("charge_sheet_submission")
                 if isinstance(result, dict) and isinstance(submission, dict):
                     result["charge_sheet_submission"] = copy.deepcopy(submission)
                     result["case_id"] = submission.get("case_id")

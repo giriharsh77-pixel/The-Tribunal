@@ -172,12 +172,6 @@ Structured findings require category, path, claim, evidence, explanation, and co
 Explicit non-violations are removed before review decisions; malformed reviewer output
 remains fail-closed. Historical string artifacts remain readable.
 
-## Turn 08E continuation
-
-Historical replay correction: normalization now parses complete legacy pipe findings,
-handles trailing separators, and distinguishes affirmative success from ambiguous `none`.
-No unresolved reviewer finding is silently approved.
-
 ## Turn 08F status
 
 Reviewer normalization no longer uses unrestricted compliance substrings. Repair planning
@@ -191,15 +185,9 @@ validation, preview, template download, reset, and SHA-256 submission metadata. 
 application workflow enhancement; the professor's mandated case content remains sourced
 from `tribunal/facts.py`.
 
-## Turn 09B.1 status
+## Turn 09B status
 
-Charge-sheet submission is now fail-closed at backend execution: only a valid TRB-JS-001
-submission with the canonical content hash can enter academic provider setup. UI reset and
-replacement-input transitions clear stale submission and live confirmation state.
-
-## Turn 09B.2 status
-
-Uploaded-file removal now invalidates active submission state. Completed runtime results
-carry the validated charge-sheet submission metadata. Portable audit ZIP validation is
-available through `tribunal.imported_trials` without extraction or provider calls; durable
-cross-session storage remains file-based and user-managed.
+Charge-sheet execution is fail-closed against the canonical content hash. Uploaded-file
+removal clears active submission state. Results carry validated submission metadata, and
+`tribunal.imported_trials` safely validates user-managed audit ZIPs without extraction or
+provider calls; durable cross-session storage remains file-based.

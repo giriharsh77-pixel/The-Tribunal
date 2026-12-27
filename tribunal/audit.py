@@ -212,7 +212,7 @@ class TrialAudit:
     def __init__(self, out_dir: Path, *, trial_id: Optional[str] = None,
                  on_event=None, adv_client=None, judge_client=None,
                  seed: Optional[int] = None, pricing: Optional[dict] = None,
-                 limits: Optional[ExecutionLimits] = None):
+                 limits: Optional[ExecutionLimits] = None, submission: Optional[dict] = None):
         self.out_dir = Path(out_dir)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.trial_id = trial_id or generate_trial_id()
@@ -220,6 +220,7 @@ class TrialAudit:
         self.seed = seed
         self.pricing = pricing
         self.limits = limits or ExecutionLimits()
+        self.submission = sanitize_value(submission) if isinstance(submission, dict) else None
         self.call_budget = CallBudget(self.limits.max_model_calls)
         self.adv_client = adv_client
         self.judge_client = judge_client
@@ -486,6 +487,7 @@ class TrialAudit:
             "app_version": APP_VERSION,
             "git": _git_state(),
             "charge_sheet_sha256": sha256_text(render_charge_sheet()),
+            "charge_sheet_submission": self.submission,
             "profile_hashes": _profile_hashes(),
             "prompt_hashes": (results.get("prompt_hashes")
                               if isinstance(results, dict) and isinstance(results.get("prompt_hashes"), dict)

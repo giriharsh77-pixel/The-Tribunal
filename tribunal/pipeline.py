@@ -758,6 +758,7 @@ def run_case(
     on_event=None,
     pricing: Optional[dict] = None,
     limits: Optional[ExecutionLimits] = None,
+    submission: Optional[dict] = None,
 ) -> dict:
     _validate_retry_count(max_retries)
     limits = limits or ExecutionLimits.from_env()
@@ -768,7 +769,7 @@ def run_case(
     start_mono = time.monotonic()
     audit = TrialAudit(
         out_dir, on_event=on_event, adv_client=adv_client, judge_client=judge_client,
-        seed=seed, pricing=pricing, limits=limits,
+        seed=seed, pricing=pricing, limits=limits, submission=submission,
     )
     trial_id = audit.trial_id
     audit.emit_event("trial_started", stage="trial", seed=seed, shuffle=bool(shuffle))
