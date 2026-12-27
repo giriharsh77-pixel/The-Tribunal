@@ -17,11 +17,10 @@ eagerly with no silent substitution, and only routed runs gain a `model_routing`
 Turn 06C admission blocker is closed: each published admission ID carries its concession
 (`profiles.ADMISSION_CONCESSIONS`, `PROMPT_VERSION = "turn-07a-v1"`).
 
-Final Turn 07A offline evidence: **191 passed in 56.00s**, critical Ruff and `compileall`
-passed, mock CLI smoke passed for both versions with equal prompt hashes, and
-stability/order/ablation plus persona/fact evaluations passed on the routed run. No live call,
-credential read, commit, push, deployment or historical `runs/` edit occurred; Streamlit
-version selection, cross-version research comparison and deployment remain later phases. Record:
+Final Turn 07A offline evidence: **191 passed in 56.00s**; critical Ruff, `compileall`, mock CLI
+smoke, experiments and evaluations passed for both versions. No live call, credential read,
+commit, push, deployment or historical `runs/` edit occurred; later phases include Streamlit
+version selection, cross-version research comparison and deployment. Record:
 [development log](docs/development/turn-07.md) · [verification](docs/verification/turn-07a.md).
 
 ## Turn 07B status · 24 December 2026
@@ -191,12 +190,10 @@ Public free academic execution uses standard review policy by default: four advo
 
 Standard academic completed runs distinguish structural validation from semantic review: reviewed is false and semantic review is not performed. Enhanced runs retain semantic review status. Review policy is persisted in runtime context, manifest and results.
 
-## Turn 10D.3 status
+## Turns 10D.3–10E.1 status
 
-Standard retry prompts retain the prior participant draft and validation errors. Courtroom text and private readiness distinguish seven-call standard execution from fourteen-call enhanced execution.
-
-## Turn 10E status
-
-Full judge question handling supports stable judge-specific IDs and canonical reconstruction,
-while exact legacy question-text records remain compatible. No live rerun was performed for
-the genuine Kant failure.
+Standard retries retain prior drafts and validation errors; courtroom disclosures distinguish
+seven-call standard from fourteen-call enhanced execution. Full judge handling uses stable
+judge-specific IDs with canonical reconstruction and exact legacy compatibility. Recovery used
+OpenCode `openai/gpt-5.6-luna`; offline ID-only coverage includes Kant, Mill and Arendt. The
+genuine Kant failure remains unreplayed.

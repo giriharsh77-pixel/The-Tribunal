@@ -222,6 +222,7 @@ def call_with_validation(
     visible_context: Optional[dict] = None,
     parent_call_id: Optional[str] = None,
     emit_lifecycle: bool = True,
+    output_normalizer: Optional[Callable[[dict], dict]] = None,
 ) -> dict:
     """Call the model, parse JSON, validate, and persist every attempt.
 
@@ -576,6 +577,8 @@ def call_with_validation(
 
         errors = list(attempt["errors"])
         if not errors and attempt["validation_outcome"] == "validated":
+            if output_normalizer is not None:
+                obj = output_normalizer(obj)
             if lifecycle:
                 audit.emit_event(
                     "agent_completed", stage=stage, agent=agent,
@@ -780,6 +783,8 @@ def run_judge(
         route=("judge", key),
         audit=audit,
         prompt_variant=variant,
+        output_normalizer=(lambda o: normalize_judge_questions(o, key))
+        if variant == "full" else None,
     )
     res.update({
         "key": key,
@@ -789,8 +794,6 @@ def run_judge(
         "variant": variant,
         "prompt_variant": variant,
     })
-    if res.get("ok") and variant == "full":
-        res["output"] = normalize_judge_questions(res["output"], key)
     return res
 
 

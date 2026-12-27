@@ -1,5 +1,14 @@
 # Tribunal audit trail
 
+## Turn 10E.1 recovery
+
+2026-12-28 · OpenCode `openai/gpt-5.6-luna` recovered the interrupted Turn 10E.1 work from
+checkpoint `dfe9f4a`. The existing judge ID validation was preserved; normalization now occurs
+before enhanced review and preserves raw provider attempts. Offline tests cover all three
+judge mappings and ablation isolation. No live calls, credentials, commits, pushes, deployment
+or historical `runs/` edits occurred. See [development log](docs/development/turn-10e1.md) and
+[verification](docs/verification/turn-10e1.md).
+
 ## Turn 07A final audit · 24 December 2026
 
 OpenCode used `opencode/mimo-v2.6-flash-free` ("MiMo-V2.6-Flash Free"), replacing
@@ -985,3 +994,10 @@ question text in the canonical profile source. Validator compatibility accepts e
 question text and validates ID-based entries deterministically. Prompt version is
 turn-10e-v1. The genuine Kant failure (10 outbound requests, no completed report) remains
 recorded as failed evidence; no live rerun was made.
+
+## Turn 10E.1 canonical question reconstruction
+
+Full judge ID-based outputs are now normalized to canonical profile question text in judge
+results after deterministic validation. Reordered IDs are mapped explicitly, legacy exact
+text remains compatible, and ablation variants exclude question IDs. Offline ID-only tests
+cover all three judges; no live calls or historical artifacts were changed.

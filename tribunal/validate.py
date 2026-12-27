@@ -24,12 +24,12 @@ def normalize_judge_questions(output: Dict[str, Any], key: str) -> Dict[str, Any
     by_id = {item["question_id"]: item for item in questions if isinstance(item.get("question_id"), str)}
     if set(by_id) != {f"{key.upper()}-Q{i}" for i in range(1, 6)}:
         return normalized
-    normalized["questions"] = [
-        {"question_id": f"{key.upper()}-Q{i}", "question": expected[i - 1],
-         "answer": by_id[f"{key.upper()}-Q{i}"]["answer"],
-         "facts": by_id[f"{key.upper()}-Q{i}"].get("facts")}
-        for i in range(1, 6)
-    ]
+    normalized["questions"] = []
+    for i in range(1, 6):
+        item = dict(by_id[f"{key.upper()}-Q{i}"])
+        item["question_id"] = f"{key.upper()}-Q{i}"
+        item["question"] = expected[i - 1]
+        normalized["questions"].append(item)
     return normalized
 
 VERDICTS = ("JUSTIFIED", "NOT JUSTIFIED")
@@ -326,7 +326,11 @@ def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tu
                     structure_ok = False
                     continue
                 _check_fact_list(item.get("facts"), f"questions item {i}", errors)
-                if _is_str(item.get("question_id")):
+                if "question_id" in item:
+                    if not _is_str(item.get("question_id")):
+                        errors.append(f"questions item {i} has malformed question_id.")
+                        structure_ok = False
+                        continue
                     question_id = item["question_id"]
                     expected_ids = {f"{key.upper()}-Q{n}" for n in range(1, 6)}
                     if question_id not in expected_ids or question_id in seen_ids:
