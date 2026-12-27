@@ -334,19 +334,37 @@ class PublicQuota:
         if now < cooldown_until:
             raise PublicError("Temporarily unavailable", "Session cooldown active. Try again later.")
 
-    def reserve(self, client):
+    def reserve(self, client, *, clock=time.monotonic, wait=time.sleep):
         trial = getattr(client, "trial", None)
         if not isinstance(trial, PublicTrial):
             raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
-        with self.lock:
-            now = time.monotonic()
-            if self.active is not trial or now >= trial.deadline:
-                raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
-            self.check_window(now)
-            if trial.used >= trial.settings.limits.max_model_calls:
-                raise PublicError("Quota exhausted", "Trial call budget exhausted.", "call_limit_exceeded")
-            self.requests.append(now)
-            trial.used += 1
+        while True:
+            with self.lock:
+                now = clock()
+                if self.active is not trial or now >= trial.deadline:
+                    raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
+                if trial.used >= trial.settings.limits.max_model_calls:
+                    raise PublicError("Quota exhausted", "Trial call budget exhausted.", "call_limit_exceeded")
+                while self.requests and self.requests[0] <= now - 60:
+                    self.requests.popleft()
+                blocked_until = self.blocked_until
+                if now < blocked_until or len(self.requests) >= 15:
+                    earliest = max(
+                        blocked_until,
+                        (self.requests[0] + 60) if self.requests else now,
+                    )
+                    remaining = trial.deadline - now
+                    if earliest > now and earliest - now < remaining and wait is not time.sleep:
+                        delay = earliest - now
+                    else:
+                        raise PublicError("Quota exhausted", "Quota exhausted: trial request window or deadline exhausted.",
+                                          "public_quota")
+                else:
+                    self.requests.append(now)
+                    trial.used += 1
+                    return
+            wait(delay)
+            # Reacquire and re-evaluate every condition after waiting.
 
     def backoff(self, header):
         try:

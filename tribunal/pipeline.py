@@ -235,6 +235,8 @@ def call_with_validation(
     prompt_user = user
     reviewed_base = None
     repair_paths = []
+    repair_strategy = "initial_complete"
+    targeted_failed = False
     feedback = []
     last_warnings: List[str] = []
     system_visible = sanitize_visible_text(system)
@@ -350,6 +352,12 @@ def call_with_validation(
                         or {"verdict", "reasons", "limits_application"} <= set(obj)
                     ):
                         raise ValueError("Return exactly the requested replacement paths.")
+                    candidate = deepcopy(reviewed_base)
+                    for path in repair_paths:
+                        source_parent, source_key = _repair_field(obj, path)
+                        target_parent, target_key = _repair_field(candidate, path)
+                        target_parent[target_key] = deepcopy(source_parent[source_key])
+                    obj = candidate
                 else:
                     reconstructed = deepcopy(reviewed_base)
                     for path in repair_paths:
@@ -478,6 +486,7 @@ def call_with_validation(
                     review_outcome = "failed"
                     reviewed_base = obj
                     repair_paths = _repair_paths(obj, output)
+                    repair_strategy = "targeted" if repair_paths else "complete"
                     if not has_more:
                         attempt["validation_outcome"] = "validation_failed"
                         attempt["retry_status"] = "exhausted"
@@ -527,12 +536,15 @@ def call_with_validation(
             break
         feedback = list(dict.fromkeys([*feedback, *errors]))
         draft_text = json.dumps(reviewed_base, ensure_ascii=False) if reviewed_base is not None else raw_text
+        use_targeted = bool(repair_paths) and not targeted_failed
+        if repair_paths and not use_targeted:
+            repair_strategy = "complete_fallback"
         instruction = (
             "Resolve every identified problem within each affected field. Check the rest of "
             "that field for the same evidence errors. Return only a JSON object mapping "
             "exactly these paths to their corrected values: "
             + json.dumps(repair_paths)
-            if repair_paths else
+            if use_targeted else
             "Return a complete corrected JSON object. Preserve unaffected fields, admissions, "
             "citations, objections and doubts; change only what the findings require."
         )
@@ -543,6 +555,8 @@ def call_with_validation(
             + "\n- ".join(feedback)
             + "\nEarlier findings are reminders: retain corrections already made.\n" + instruction
         )
+        if repair_paths and use_targeted:
+            targeted_failed = True
 
     if lifecycle:
         audit.emit_event(

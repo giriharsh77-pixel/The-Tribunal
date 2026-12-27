@@ -843,3 +843,10 @@ The public free execution action now dispatches the selected academic version. R
 handling accepts a recognizable complete-draft response only as a candidate for full strict
 validation and fresh review; malformed replacement mappings remain rejected. Offline
 verification used no live provider calls and does not claim successful genuine execution.
+
+## Turn 10B reliability fixes
+
+Targeted repair now switches to bounded complete-draft fallback after a malformed targeted
+response and extracts only requested paths onto the reviewed base. Public quota reservations
+support deterministic bounded waiting through injected clock/sleeper functions while default
+production saturation remains fail-fast. Offline tests only; no live calls were made.
