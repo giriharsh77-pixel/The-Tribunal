@@ -804,3 +804,35 @@ Corrected selected-version routing so the public free execution action runs the 
 academic version rather than hardcoding Version 1. Private Version 2 remains disabled when
 seven distinct configured models are unavailable. Submission metadata is included in the
 runtime context document. Offline verification only; no live execution is claimed.
+
+## Turn 10A — Genuine Version 1 deployment verification
+
+Date: 27 December 2026
+Base commit: 3fe6bba
+
+A genuine public free-only Version 1 trial was executed
+through the deployed Streamlit application.
+
+Trial ID: trial-74268cd37eb5408099fe8cec3105306b
+Provider: OpenRouter
+Model: nvidia/nemotron-3.5-super-vl:free
+
+Observed evidence:
+- 18 outbound requests against a 24-request budget.
+- 19 recorded invocation entries.
+- Zero unexpected responding model identities.
+- Four advocates attempted.
+- Zero advocates finally approved.
+- Zero judges executed.
+- Jon encountered public_quota during assignment review.
+- Daenerys and Grey Worm repeatedly returned malformed
+  targeted repair responses.
+- Tyrion encountered JSON and evidence-label violations.
+- Incomplete execution correctly withheld final verdicts.
+
+Decision:
+Improve bounded request scheduling, repair recovery and
+failure diagnostics while preserving all academic review
+requirements and free-only execution safeguards.
+
+This trial is recorded as failed, not successful.
