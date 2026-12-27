@@ -178,28 +178,9 @@ Reviewer normalization no longer uses unrestricted compliance substrings. Repair
 keeps valid paths despite malformed siblings, rejects broad/protected paths, deduplicates,
 and prefers narrower paths. Ambiguous and unresolved review findings remain fail-closed.
 
-## Turn 09A status
+## Turns 09A–09C
 
-Case Dossier now provides explicit official/uploaded charge-sheet submission with canonical
-validation, preview, template download, reset, and SHA-256 submission metadata. This is an
-application workflow enhancement; the professor's mandated case content remains sourced
-from `tribunal/facts.py`.
-
-## Turn 09B status
-
-Charge-sheet execution is fail-closed against the canonical content hash. Uploaded-file
-removal clears active submission state. Results carry validated submission metadata, and
-`tribunal.imported_trials` safely validates user-managed audit ZIPs without extraction or
-provider calls; durable cross-session storage remains file-based.
-
-## Turn 09B.4 status
-
-Imported bundles now require supported status, nonempty trial identity, matching context
-identity, strict completed/failed artifact rules, and valid checksums. New regression
-coverage is in `tests/test_turn09b4_persistence.py`.
-
-## Turn 09C status
-
-Public free execution now respects the selected Version 1/Version 2 route. Private live
-Version 2 is disabled unless genuine distinct model routing is available. Runtime context
-records the validated charge-sheet submission metadata.
+- 09A added official and uploaded charge-sheet submission, preview, reset and SHA-256 metadata.
+- 09B checks the canonical hash before execution and clears submissions on upload removal.
+- 09B.4 validates ZIP checksums, identities and status offline. See tests/test_turn09b4_persistence.py. Browser restoration remains incomplete.
+- 09C routes public runs by selected version and records submission metadata in context. Keep private live disabled because the legacy button lacks V2 routing.
