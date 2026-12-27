@@ -212,7 +212,8 @@ class TrialAudit:
     def __init__(self, out_dir: Path, *, trial_id: Optional[str] = None,
                  on_event=None, adv_client=None, judge_client=None,
                  seed: Optional[int] = None, pricing: Optional[dict] = None,
-                 limits: Optional[ExecutionLimits] = None, submission: Optional[dict] = None):
+                 limits: Optional[ExecutionLimits] = None, submission: Optional[dict] = None,
+                 review_policy: str = "enhanced_semantic_review"):
         self.out_dir = Path(out_dir)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.trial_id = trial_id or generate_trial_id()
@@ -221,6 +222,9 @@ class TrialAudit:
         self.pricing = pricing
         self.limits = limits or ExecutionLimits()
         self.submission = sanitize_value(submission) if isinstance(submission, dict) else None
+        if review_policy not in ("standard_academic", "enhanced_semantic_review"):
+            raise ValueError("Unknown review policy.")
+        self.review_policy = review_policy
         self.call_budget = CallBudget(self.limits.max_model_calls)
         self.adv_client = adv_client
         self.judge_client = judge_client
@@ -262,6 +266,8 @@ class TrialAudit:
             "redaction": REDACTION_INFO,
             "calls": self._calls,
             "charge_sheet_submission": self.submission,
+            "review_policy": self.review_policy,
+            "semantic_review_status": "not_performed" if self.review_policy == "standard_academic" else "performed",
         }
 
     def _write_context(self) -> None:
@@ -489,6 +495,8 @@ class TrialAudit:
             "git": _git_state(),
             "charge_sheet_sha256": sha256_text(render_charge_sheet()),
             "charge_sheet_submission": self.submission,
+            "review_policy": self.review_policy,
+            "semantic_review_status": "not_performed" if self.review_policy == "standard_academic" else "performed",
             "profile_hashes": _profile_hashes(),
             "prompt_hashes": (results.get("prompt_hashes")
                               if isinstance(results, dict) and isinstance(results.get("prompt_hashes"), dict)

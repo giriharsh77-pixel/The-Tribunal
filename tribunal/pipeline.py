@@ -889,6 +889,7 @@ def run_case(
     audit = TrialAudit(
         out_dir, on_event=on_event, adv_client=adv_client, judge_client=judge_client,
         seed=seed, pricing=pricing, limits=limits, submission=submission,
+        review_policy=review_policy,
     )
     trial_id = audit.trial_id
     audit.emit_event("trial_started", stage="trial", seed=seed, shuffle=bool(shuffle))
@@ -991,7 +992,11 @@ def run_case(
             "trial_id": trial_id,
             "case_id": "TRB-JS-001",
             "seed": seed,
-            "reviewed": True,
+            "reviewed": review_policy == "enhanced_semantic_review",
+            "review_policy": review_policy,
+            "semantic_review_status": (
+                "not_performed" if review_policy == "standard_academic" else "performed"
+            ),
             "execution_mode": _case_execution_mode(adv_client, judge_client),
             "prompt_version": prompts.PROMPT_VERSION,
             "prompt_hashes": {

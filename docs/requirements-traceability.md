@@ -169,3 +169,7 @@ The interactive dual-version selector, same-session result preservation, scoped 
 ### Turn 10D — standard academic policy
 
 | Turn 10D | Explicit standard versus enhanced review policy | `tribunal/pipeline.py`, `tribunal/ui/state.py` | `tests/test_turn10d_standard_policy.py` and full suite | Verified offline | Genuine live completion remains unverified |
+
+### Turn 10D.1 — honest review attribution
+
+| Turn 10D.1 | Policy-aware review attribution and provenance | `tribunal/pipeline.py`, `tribunal/audit.py` | focused policy/UI tests and full suite | Verified offline | Report/UI consumer refinements remain limited |

@@ -955,3 +955,10 @@ Public free academic execution now supports an explicit standard_academic policy
 participant generations with no auxiliary semantic reviewer calls. Enhanced semantic review
 remains available to nonstandard/advanced execution paths. Strict deterministic validation
 and complete seven-participant completion gates remain unchanged.
+
+## Turn 10D.1 provenance correction
+
+Standard academic results now record `reviewed: false` and semantic review `not_performed`
+while remaining completed when all seven structural validations pass. Enhanced runs retain
+reviewed status. Review policy and verification status are persisted in context, manifest
+and results. No live calls were made.

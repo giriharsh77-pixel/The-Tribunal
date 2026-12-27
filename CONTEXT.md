@@ -197,3 +197,9 @@ Public free academic execution uses standard review policy by default: four advo
 three judges, seven first-attempt generations and no auxiliary reviewer calls. Enhanced
 semantic review remains available for advanced/nonstandard paths; deterministic validation
 and completion gates remain strict.
+
+## Turn 10D.1 status
+
+Standard academic completed runs distinguish structural validation from semantic review:
+reviewed is false and semantic review is not performed. Enhanced runs retain semantic review
+status. Review policy is persisted in runtime context, manifest and results.

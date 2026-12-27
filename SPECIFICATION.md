@@ -495,3 +495,9 @@ completeness, and must assess only the current validated draft.
 Standard academic execution generates four independent advocate outputs and three independent
 judgments with strict deterministic validation and no auxiliary semantic reviewer calls.
 Enhanced semantic review is optional and must not be confused with standard controlled runs.
+
+## Turn 10D.1 verification status
+
+Completed standard academic results are structurally validated but not semantically reviewed
+and therefore record `reviewed: false`. This does not make a structurally complete run failed.
+Enhanced semantic runs retain their reviewer status.
