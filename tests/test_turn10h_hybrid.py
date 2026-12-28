@@ -23,6 +23,10 @@ def _multi(hybrid=False, kant="vendor/kant:free"):
             "TRIBUNAL_PUBLIC_HYBRID_ENABLED": "true",
             "TRIBUNAL_PUBLIC_PAID_MODEL": public_free.PAID_KANT_MODEL,
             "TRIBUNAL_PUBLIC_ALLOW_IN_MEMORY_PAID_BUDGET": "true",
+            "TRIBUNAL_PUBLIC_MODEL_MILL": public_free.PAID_MODELS["mill"],
+            "TRIBUNAL_PUBLIC_MODEL_ARENDT": public_free.PAID_MODELS["arendt"],
+            "TRIBUNAL_PUBLIC_PAID_MODEL_MILL": public_free.PAID_MODELS["mill"],
+            "TRIBUNAL_PUBLIC_PAID_MODEL_ARENDT": public_free.PAID_MODELS["arendt"],
         })
     return values
 

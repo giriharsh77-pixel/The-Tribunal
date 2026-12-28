@@ -51,8 +51,16 @@ PATH = "/api/v1/chat/completions"
 ROOT = "https://openrouter.ai/api/v1"
 FREE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*:free")
 PAID_KANT_MODEL = "openai/gpt-4.1-mini"
-PAID_INPUT_PRICE = 0.40
-PAID_OUTPUT_PRICE = 1.60
+PAID_MODELS = {
+    "kant": "openai/gpt-4.1-mini",
+    "mill": "openai/gpt-4.1-nano",
+    "arendt": "google/gemma-4-31b-it",
+}
+PAID_PRICES = {
+    "kant": (0.40, 1.60),
+    "mill": (0.10, 0.40),
+    "arendt": (0.13, 0.40),
+}
 
 
 class _JSONObject(list):
@@ -149,6 +157,7 @@ class Settings:
     model_max_tokens: Dict[str, int] = field(default_factory=dict)
     hybrid_enabled: bool = False
     paid_model: Optional[str] = None
+    paid_models: Dict[str, str] = field(default_factory=dict)
     paid_max_calls: int = 0
     paid_max_tokens: int = 4096
     paid_max_input_tokens: int = 16000
@@ -197,6 +206,7 @@ class Settings:
         model = legacy_model
         models: Dict[str, str] = {}
         reviewer_model: Optional[str] = None
+        paid_models: Dict[str, str] = {}
 
         if resolved_version == "single_llm":
             single = get(SINGLE_MODEL_KEY)
@@ -220,7 +230,7 @@ class Settings:
                 if not raw:
                     missing.append(participant)
                     continue
-                if hybrid_enabled and participant == "kant" and raw == PAID_KANT_MODEL:
+                if hybrid_enabled and participant in PAID_MODELS and raw == PAID_MODELS[participant]:
                     value = raw
                 else:
                     value = _validate_free_id(raw, field_name)
@@ -252,12 +262,20 @@ class Settings:
                     "multi_llm needs seven distinct underlying models; duplicate "
                     "participant model assignment(s): " + "; ".join(duplicates) + ".",
                 )
-            if hybrid_enabled and models.get("kant") != get("TRIBUNAL_PUBLIC_PAID_MODEL", ""):
-                raise PublicError(
-                    "Configuration required",
-                    "TRIBUNAL_PUBLIC_MODEL_KANT and TRIBUNAL_PUBLIC_PAID_MODEL "
-                    "must both be openai/gpt-4.1-mini.",
-                )
+            paid_models = {}
+            if hybrid_enabled:
+                for participant, approved in PAID_MODELS.items():
+                    configured = get(
+                        "TRIBUNAL_PUBLIC_PAID_MODEL_" + participant.upper(),
+                        get("TRIBUNAL_PUBLIC_PAID_MODEL", "") if participant == "kant" else "",
+                    )
+                    if models.get(participant) != approved or configured != approved:
+                        raise PublicError(
+                            "Configuration required",
+                            f"TRIBUNAL_PUBLIC_MODEL_{participant.upper()} and "
+                            f"TRIBUNAL_PUBLIC_PAID_MODEL_{participant.upper()} must both be {approved}.",
+                        )
+                    paid_models[participant] = configured
             reviewer_model = _reviewer_from(get, key)
         elif version is None:
             reviewer_model = None
@@ -296,11 +314,11 @@ class Settings:
                                       "Model token budgets must be integers from 1 through 16384.")
                 model_max_tokens[model_id] = budget
         paid_model = get("TRIBUNAL_PUBLIC_PAID_MODEL", "")
-        if resolved_version == "multi_llm" and hybrid_enabled and paid_model != PAID_KANT_MODEL:
-            raise PublicError("Configuration required",
-                              "Hybrid mode authorizes only openai/gpt-4.1-mini for Kant.")
-        if resolved_version == "multi_llm" and paid_model and paid_model != PAID_KANT_MODEL:
-            raise PublicError("Configuration required", "Unauthorized paid model.")
+        if resolved_version == "multi_llm" and not hybrid_enabled:
+            for participant, approved in PAID_MODELS.items():
+                configured = get("TRIBUNAL_PUBLIC_PAID_MODEL_" + participant.upper(), "")
+                if configured and configured != approved:
+                    raise PublicError("Configuration required", "Unauthorized paid model.")
         allow_in_memory = flag("ALLOW_IN_MEMORY_PAID_BUDGET", False)
         if resolved_version == "multi_llm" and hybrid_enabled and not allow_in_memory:
             raise PublicError("Configuration required",
@@ -331,6 +349,7 @@ class Settings:
                      omit_reasoning_models=omit_reasoning_models,
                      model_max_tokens=model_max_tokens,
                      hybrid_enabled=hybrid_enabled, paid_model=paid_model or None,
+                     paid_models=paid_models,
                      paid_max_calls=paid_max_calls, paid_max_tokens=paid_max_tokens,
                      paid_max_input_tokens=paid_max_input_tokens,
                      paid_budget_usd=paid_budget_usd,
@@ -380,12 +399,14 @@ def _reviewer_from(get, key: str) -> str:
 class PublicTrial:
     """The single shared lease: one budget, one deadline for all seven+one clients."""
 
-    __slots__ = ("settings", "used", "paid_used", "started_at", "deadline")
+    __slots__ = ("settings", "used", "paid_used", "paid_by_participant",
+                 "started_at", "deadline")
 
     def __init__(self, settings: Settings):
         self.settings = settings
         self.used = 0
         self.paid_used = 0
+        self.paid_by_participant = {}
         self.started_at = time.monotonic()
         self.deadline = self.started_at + settings.limits.max_trial_seconds
 
@@ -468,10 +489,14 @@ class PublicQuota:
         with self.lock:
             if client.trial is not self.active:
                 raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
-            if client.trial.paid_used >= client.settings.paid_max_calls:
+            total_paid_limit = client.settings.paid_max_calls * len(PAID_MODELS)
+            participant_used = client.trial.paid_by_participant.get(client.participant, 0)
+            if (client.trial.paid_used >= total_paid_limit
+                    or participant_used >= client.settings.paid_max_calls):
                 raise PublicError("Quota exhausted", "Paid participant request limit exhausted.",
                                   "paid_call_limit")
             client.trial.paid_used += 1
+            client.trial.paid_by_participant[client.participant] = participant_used + 1
 
 
 quota = PublicQuota()
@@ -526,7 +551,7 @@ def _ready_reason(cfg: Settings) -> str:
         scope = f"{cfg.models[PARTICIPANTS[0]]} for all seven participants"
     elif cfg.version == "multi_llm":
         scope = (
-            "public hybrid execution — one operator-funded judge"
+            "public hybrid execution — three operator-funded judges"
             if cfg.hybrid_enabled else
             "public free-only execution — seven distinct fixed free models"
         )
@@ -644,7 +669,7 @@ class PublicClient:
         self.participant = participant
         self.model = self.approved_model
         self.model_selection = "free_router" if self.model == "openrouter/free" else (
-            "fixed_paid" if self.model == PAID_KANT_MODEL else "fixed_free"
+            "fixed_paid" if self.model in PAID_MODELS.values() else "fixed_free"
         )
         self.max_tokens = settings.max_tokens
         self.model_max_tokens = settings.model_max_tokens
@@ -661,7 +686,7 @@ class PublicClient:
             or self.model in settings.omit_reasoning_models
         )
         self.json_mode = settings.json_mode
-        self.is_paid = self.model == PAID_KANT_MODEL
+        self.is_paid = self.model in PAID_MODELS.values()
 
     @property
     def used(self) -> int:
@@ -679,10 +704,11 @@ class PublicClient:
         paid_authorized = (
             cfg.version == "multi_llm" and cfg.hybrid_enabled
             and cfg.allow_in_memory_paid_budget
-            and self.participant == "kant"
-            and self.model == PAID_KANT_MODEL
+            and self.participant in PAID_MODELS
+            and self.model == PAID_MODELS.get(self.participant)
             and self._original_model == self.model
-            and cfg.models.get("kant") == self.model
+            and cfg.paid_models.get(self.participant) == self.model
+            and cfg.models.get(self.participant) == self.model
         )
         if self.model != self.approved_model or not free_model(self.model):
             if not paid_authorized:
@@ -698,8 +724,9 @@ class PublicClient:
             if input_tokens > cfg.paid_max_input_tokens:
                 raise PublicError("Configuration required", "Paid request exceeds input token limit.",
                                   "paid_input_limit")
-            estimated = (cfg.paid_max_input_tokens * PAID_INPUT_PRICE +
-                         cfg.paid_max_tokens * PAID_OUTPUT_PRICE) / 1_000_000
+            input_price, output_price = PAID_PRICES[self.participant]
+            estimated = (cfg.paid_max_input_tokens * input_price +
+                         cfg.paid_max_tokens * output_price) / 1_000_000
             hybrid_budget.reserve(estimated, cfg.paid_budget_usd)
             quota.reserve_paid(self)
         quota.reserve(self)
@@ -711,8 +738,9 @@ class PublicClient:
                                                                          "request": 0}}}
         if self.is_paid:
             payload["max_tokens"] = min(self.effective_max_tokens, cfg.paid_max_tokens)
-            payload["provider"]["max_price"] = {"prompt": PAID_INPUT_PRICE,
-                                                 "completion": PAID_OUTPUT_PRICE,
+            input_price, output_price = PAID_PRICES[self.participant]
+            payload["provider"]["max_price"] = {"prompt": input_price,
+                                                 "completion": output_price,
                                                  "request": 0}
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}

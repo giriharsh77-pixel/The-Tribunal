@@ -226,9 +226,11 @@ tracked separately.
 
 ## 6A. Controlled public hybrid (optional, disabled by default)
 
-Hybrid mode is a server-only Version 2 opt-in. Only Kant may use the exact paid model
-`openai/gpt-4.1-mini`; Version 1 remains entirely free-only. Configure the `TRIBUNAL_PUBLIC_PAID_*`
-settings with caps of 2 calls, 4096 output tokens, 16000 input tokens and $0.50. Reservations
+Hybrid mode is a server-only Version 2 opt-in. The immutable paid judge mapping is
+`kant=openai/gpt-4.1-mini`, `mill=openai/gpt-4.1-nano`,
+`arendt=google/gemma-4-31b-it`; Version 1 remains entirely free-only. Configure matching
+`TRIBUNAL_PUBLIC_MODEL_*` and `TRIBUNAL_PUBLIC_PAID_MODEL_*` settings with caps of 2 calls
+per judge, 6 paid calls per trial, 4096 output tokens, 16000 input tokens and $0.50. Reservations
 use reference pricing of $0.40/M input and $1.60/M output and reject oversized input before
 dispatch. Durable cross-replica accounting is unavailable; this limitation is explicit.
 

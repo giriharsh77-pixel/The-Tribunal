@@ -179,9 +179,7 @@ and prefers narrower paths. Ambiguous and unresolved review findings remain fail
 - 09B checks the canonical hash before execution and clears submissions on upload removal.
 - 09B.4 validates ZIP checksums, identities and status offline. See tests/test_turn09b4_persistence.py. Browser restoration remains incomplete.
 - 09C routes public runs by selected version and records submission metadata in context. Keep private live disabled because the legacy button lacks V2 routing.
-
 ## Turns 10A–10D status
-
 Public free academic execution uses standard review policy by default: four advocates and three judges, seven first-attempt generations and no auxiliary reviewer calls. Enhanced semantic review remains available for advanced/nonstandard paths; deterministic validation and completion gates remain strict.
 Standard academic completed runs distinguish structural validation from semantic review: reviewed is false and semantic review is not performed. Enhanced runs retain semantic review status. Review policy is persisted in runtime context, manifest and results.
 ## Turns 10D.3–10F status
@@ -197,3 +195,5 @@ bounded 429 retry and validated model token ceilings.
 Turn 10H adds a disabled-by-default Kant-only paid hybrid opt-in with bounded input/output,
 two-call and conservative process-wide budget reservations; durable global accounting remains
 unavailable and no live paid request was made.
+Turn 10I extends the same opt-in to the immutable paid judge mapping for Kant, Mill and Arendt;
+no live judicial rerun was performed.

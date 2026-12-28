@@ -69,7 +69,9 @@ def client_snapshot(client: Any) -> Dict[str, Any]:
         if identity_source:
             snapshot["model_identity_source"] = identity_source
     if getattr(client, "model_selection", None):
-        snapshot.update(model_selection=client.model_selection, execution_policy="public_free_only",
+        policy = "public_hybrid" if getattr(client, "settings", None) is not None and getattr(
+            client.settings, "hybrid_enabled", False) and client.settings.version == "multi_llm" else "public_free_only"
+        snapshot.update(model_selection=client.model_selection, execution_policy=policy,
                         max_http_attempts=1)
         if "participant_models" not in snapshot:
             # Routed clients already publish the full participant assignment.

@@ -1,5 +1,12 @@
 # Tribunal audit trail
 
+## Turn 10I three-judge hybrid
+
+2026-12-28 · Extended the disabled-by-default hybrid allowlist to three paid judges with
+participant-specific models and reference prices, retaining the shared $0.50 process-local
+reservation and six-call trial ceiling. Free advocates and Version 1 remain unchanged. No live
+requests or historical-run edits were made.
+
 ## Turn 10H controlled hybrid
 
 2026-12-28 · Added a disabled-by-default server-only hybrid policy allowing only Version 2 Kant
