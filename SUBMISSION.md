@@ -9,19 +9,41 @@
 - **GitHub:** <https://github.com/giriharsh77-pixel/The-Tribunal>
 - **Application:** <https://the-tribunal-harsh.streamlit.app>
 
-## What to demonstrate
+## Evaluation route
 
-1. Open the application at the URL above.
-2. Start on **Case Dossier** and inspect the charge sheet, F1–F8, evidence rules,
-   six open questions, profiles and bibliography.
-3. Click **Run offline synthetic demonstration**. This requires no credentials and makes
-   no provider calls.
-4. Inspect **Arguments** for four independent advocates, admissions and open questions.
-5. Inspect **Judicial Chamber** for three separate philosophical rulings.
-6. Open **Research Lab** to view experiment/evaluation artifacts and their synthetic labels.
-7. Open **Audit Inspector** to inspect provenance, context isolation and downloadable artifacts.
-8. Explain that **Recorded Replay** is honestly unavailable because no approved genuine live
-   fixture exists.
+Follow the [evaluator guide](docs/evaluator-guide.md) to submit the built-in official charge
+sheet and inspect either version in the same application. The offline demonstration makes
+no provider requests. Live Version 2 may use operator-funded judge requests.
+
+## Live execution evidence
+
+The following observations come from two user-retained audit bundles reviewed on 28 December
+2026. Each contains four accepted advocate submissions and three separate judicial rulings.
+
+| Evidence | Version 1 | Version 2 |
+|---|---|---|
+| Prompt revision | `turn-10j1-v1` | `turn-10e-v1` |
+| Distinct responding participant models | 1 | 7 |
+| Requests including retries | 10 | 11 |
+| Elapsed time | 88.4 seconds | 117.6 seconds |
+| Auxiliary semantic reviews | 0 | 0 |
+| Artifact checksums matched | 14 of 14 | 14 of 14 |
+| Archived isolation checks | All applicable checks passed | ISO-01 and ISO-04 failed |
+
+**Version 1.** The same model served all seven participants. Each final output passed
+structural validation. ISO-07 was inapplicable because the standard policy skipped the
+reviewer. The report correctly records that semantic and human review were not performed.
+
+**Version 2.** The earlier trial used four free advocates and three operator-funded judges.
+Its audit flagged retry inputs for Tyrion, Grey Worm and Mill. Manual reconstruction matched
+each changed input to the original prompt, that participant’s previous draft and the recorded
+correction instructions. The archived failures remain on record. The legacy semantic approval
+flag contradicts the zero reviewer calls and should be disregarded. The later corrections
+were tested offline. Version 2 has not been rerun on the corrected build.
+
+The prompt revisions differ, so these trials cannot isolate the effect of model assignment.
+Checksums establish internal consistency only. Neither run received independent human
+verification. Neither archive is registered as an approved replay fixture.
 
 ## Local reproduction
 
@@ -37,14 +59,15 @@ PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider
 python -m streamlit run streamlit_app.py
 ```
 
-Verified offline result (Turn 07C): **260 passed** in each of two complete offline runs;
-the Turn 07C UI module passed **21 tests**. Turn 07A: **191 passed in 56.00s**, with critical Ruff checks
-passing. Turn 07B adds public free-only dual-version execution: **239 passed in 60.46s**
-(191 baseline + 48 Turn 07B regressions), with mock CLI smoke for both versions,
-shared-quota protection and identity verification. Turn 06C submission snapshot was
-**167 passed in 72.86s**. All are offline evidence only; no live provider call was made.
+The Turn 10K.1 development run reported **321 passing offline tests**. These tests cover
+application behavior. Provider availability and the quality of individual arguments require
+separate assessment.
 
 ## Verification documents
+
+- [Review provenance](docs/verification/turn-10k.md)
+- [Judicial citations and retry isolation](docs/verification/turn-10j.md)
+- [Hybrid model routing](docs/verification/turn-10i.md)
 
 - [Turn 07B verification](docs/verification/turn-07b.md)
 - [Turn 07C verification](docs/verification/turn-07c.md)
@@ -69,29 +92,8 @@ while semantic truth and persona fidelity require independent human review.
 
 ## Known limitations
 
-- No live provider call or paid request was made.
+- Live providers can rate-limit requests. Actual billing was not independently verified.
 - No human semantic verification or inter-rater calibration was completed.
 - No approved recorded live trial exists.
 - No formal WCAG/axe/screen-reader audit was completed.
 - Process-local safeguards do not replace provider-side budgets or external authentication.
-
-## Release preparation
-
-No commit, push or deployment was performed during documentation preparation. Before submission,
-review `git diff --check`, inspect the staged file list, confirm no credentials or generated
-`runs/` artifacts are staged, and run the offline suite again.
-
-Turn 07D adds a descriptive Research Lab Version Comparison view. It is limited to completed
-same-session, same-mode records, does not combine synthetic and live measurements, and does
-not claim statistical significance or model superiority. Browser/live verification remains
-unperformed.
-
-Turn 07E contract verification corrected comparison field mappings against genuine routed
-mock artifacts and added integration coverage for seven-role assignments, canonical identity
-fields, audit counts, and evidence traces. Offline suite result: **264 passed**. No live or
-browser verification was performed.
-
-Turn 08A documents the genuine failed OpenRouter Version 1 trial and adds offline-tested
-provider failure diagnostics. No live diagnostic or successful live result is claimed.
-
-Turn 10H hybrid execution is documented as an unverified, operator-authorized deployment option; no paid live request was made.

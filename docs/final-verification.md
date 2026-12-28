@@ -1,5 +1,8 @@
 # Turn 05 final verification
 
+> Historical snapshot from 23 December. For the 28 December submission, see the
+> [live execution evidence and limitations](../SUBMISSION.md#live-execution-evidence).
+
 [Turn 05 verification detail](verification/turn-05.md) · [Development log](development/turn-05.md) ·
 [Case-pack compliance](case-pack-compliance.md) · [Requirements traceability](requirements-traceability.md) ·
 [Audit trail](../AUDIT_TRAIL.md)

@@ -7,15 +7,27 @@
 **Live application:** <https://the-tribunal-harsh.streamlit.app>
 **GitHub repository:** <https://github.com/giriharsh77-pixel/The-Tribunal>
 
-> **Submission status:** The repository contains an offline-verifiable implementation and a
-> curated synthetic demonstration. No live provider call, human semantic verification, approved
-> recorded live trial, or deployment operation was performed as part of the final audit. The
-> application URL is provided for access, not as evidence of a verified live trial.
+## Evaluate the two versions
 
-Turn 07C offline verification: the UI module passed 21 tests and the complete suite
-passed 260 tests in each of two runs. Nemotron 3.5 Super VL (free) initiated Turn 07C;
-GPT-5.6 Luna continued it in OpenCode. Browser and live-provider verification remain
-outstanding.
+Open the [deployed application](https://the-tribunal-harsh.streamlit.app/), select **Case Dossier**
+and click **Submit official charge sheet**. No upload is needed. In **Live Courtroom**, select
+a version, inspect the seven assignments and confirm only if you want to make live requests.
+
+| Version | Participant assignment | Public execution |
+|---|---|---|
+| 1 · Single LLM | One fixed model plays all four advocates and all three judges | Free models only |
+| 2 · Seven LLMs | A different fixed model plays each participant | Four free advocates and three operator-funded judges when hybrid mode is enabled |
+
+Both versions use the same case, participant profiles, evidence rules and validation workflow.
+Read the four submissions in **Arguments** and the three independent rulings in **Judicial Chamber**.
+Download the ZIP from **Audit Inspector** before leaving the session. For a walkthrough without
+provider requests, choose the prewritten offline demonstration.
+
+**Evidence as of 28 December 2026.** Both versions completed live trials on different prompt
+revisions. Version 1 passed all applicable isolation checks. The earlier Version 2 archive
+contains two failed isolation checks and conflicting review labels. These runs establish
+completion and model assignments only. See the [submission evidence](SUBMISSION.md#live-execution-evidence)
+and [evaluator guide](docs/evaluator-guide.md) for the limitations.
 
 ## 1. Project overview
 
@@ -98,12 +110,13 @@ not silently converted into independent evidence.
 
 ### Structural validation, semantic review and repair
 
-The pipeline has separate gates:
+Standard academic execution parses and validates each response. A rejected draft can be
+corrected within the retry budget. A completed run requires four accepted advocate submissions
+and three accepted rulings. It uses at least seven generation calls and skips auxiliary
+semantic review. A structural pass does not establish factual or philosophical correctness.
 
-1. JSON parsing and structural validation.
-2. Assignment-aware semantic review.
-3. Targeted repair of reviewed fields.
-4. Full reconstruction validation and review before publication.
+Enhanced review adds a separate assignment check for each participant. A corrected draft
+must pass validation and a fresh review. Simulated reviews never grant semantic approval.
 
 Normal full-profile trials require profile-aware admission IDs, tone, all six advocate
 open-question responses, all five assigned judicial questions and judicial limits. Legacy
@@ -140,7 +153,7 @@ The UI supports:
 - a zero-call curated offline demonstration;
 - deterministic mock execution;
 - explicitly gated private live execution;
-- a separate public OpenRouter free-only lane;
+- public OpenRouter execution with free-only and authorized hybrid configurations;
 - read-only recorded replay when an approved fixture exists.
 
 The recorded-fixture registry is intentionally empty. No genuine live trial was fabricated or
@@ -151,7 +164,7 @@ registered.
 Supported provider paths are:
 
 - **Google Gemini:** private live provider, configured server-side.
-- **OpenRouter free-only:** separate public lane with free-model restrictions.
+- **Public OpenRouter:** Version 1 stays free-only. Version 2 can use an explicit paid judge allowlist.
 - **Generic OpenAI-compatible endpoint:** controlled deployment option.
 - **Mock:** offline curated synthetic demonstration.
 
@@ -319,11 +332,11 @@ attribution is preserved in the audit trail.
 
 ## 14. Known limitations and future improvements
 
-- No live provider call or deployment operation was performed in the final audit.
+- The latest review-label correction has live evidence for Version 1 only.
 - No independent human semantic/persona labels or inter-rater calibration exist.
 - No approved genuine recorded trial exists; replay remains honestly unavailable.
 - Deterministic validation and model review cannot prove semantic truth.
-- Process-local safeguards are not a distributed spending ledger.
+- The hybrid spending allowance resets on restart and is separate for each process.
 - No formal WCAG, axe or screen-reader audit has been completed.
 - Manual per-draft approval, durable distributed rate accounting, authentication and CI action
   SHA pinning remain future improvements.
@@ -359,6 +372,8 @@ This project acknowledges the official course asset pack, Plaksha University cou
 the creators of *Game of Thrones*, and the open-source Python, Streamlit, Plotly, pytest and Ruff
 projects used by the implementation.
 
+## Historical implementation notes
+
 Turn 07D adds a controlled, session-scoped Version Comparison view in Research Lab.
 It compares only completed same-mode Version 1 and Version 2 records, preserves separate
 judicial verdicts, reports missing provenance as unavailable, and exports sanitized JSON,
@@ -377,15 +392,3 @@ provider verification was performed during this turn.
 Turn 08C records three genuine structured-output diagnostics and strengthens JSON/reasoning
 controls and prompt contracts. Valid JSON that lacks mandatory Tribunal fields remains a
 validation rejection; no fields are fabricated.
-
-## Professor quick start
-
-See the [Professor evaluator guide](docs/evaluator-guide.md) and [Turn 09A design
-specification](docs/design-specification.md). Case Dossier now supports explicit official
-charge-sheet submission or validated agreed-format JSON before courtroom configuration.
-
-Standard public academic runs require seven minimum model calls: four advocates and three
-judges. Enhanced semantic review, when selected for advanced evaluation, requires its
-additional reviewer budget and is reported separately from structural completion.
-
-Turn 10H adds a disabled-by-default, server-configured Kant-only paid hybrid option for Version 2; Version 1 remains entirely free-only.
