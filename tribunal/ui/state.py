@@ -165,7 +165,7 @@ def mode_label(mode: Optional[str]) -> str:
     if mode in ("openai", "gemini", "openrouter"):
         return f"Live provider ({mode})"
     if mode in ("public_free", "live"):
-        return "Public free-only live (OpenRouter)"
+        return "Public OpenRouter live (free-only or explicitly authorized hybrid)"
     if isinstance(mode, str) and mode:
         return mode
     return "Not run yet"

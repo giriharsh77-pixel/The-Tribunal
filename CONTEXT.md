@@ -183,11 +183,8 @@ and prefers narrower paths. Ambiguous and unresolved review findings remain fail
 ## Turns 10A–10D status
 
 Public free academic execution uses standard review policy by default: four advocates and three judges, seven first-attempt generations and no auxiliary reviewer calls. Enhanced semantic review remains available for advanced/nonstandard paths; deterministic validation and completion gates remain strict.
-
 Standard academic completed runs distinguish structural validation from semantic review: reviewed is false and semantic review is not performed. Enhanced runs retain semantic review status. Review policy is persisted in runtime context, manifest and results.
-
 ## Turns 10D.3–10F status
-
 Standard retries retain prior drafts and validation errors; courtroom disclosures distinguish
 seven-call standard from fourteen-call enhanced execution. Full judge handling uses stable
 judge-specific IDs with canonical reconstruction and exact legacy compatibility. Recovery used
@@ -197,3 +194,6 @@ Turn 10F adds per-model reasoning omission (Flint default); original Version 2 H
 observations remain diagnostic evidence only, with no live replay.
 Turn 10G records genuine Flint length exhaustion and Gemma 429 evidence; offline recovery adds one
 bounded 429 retry and validated model token ceilings.
+Turn 10H adds a disabled-by-default Kant-only paid hybrid opt-in with bounded input/output,
+two-call and conservative process-wide budget reservations; durable global accounting remains
+unavailable and no live paid request was made.

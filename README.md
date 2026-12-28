@@ -387,3 +387,5 @@ charge-sheet submission or validated agreed-format JSON before courtroom configu
 Standard public academic runs require seven minimum model calls: four advocates and three
 judges. Enhanced semantic review, when selected for advanced evaluation, requires its
 additional reviewer budget and is reported separately from structural completion.
+
+Turn 10H adds a disabled-by-default, server-configured Kant-only paid hybrid option for Version 2; Version 1 remains entirely free-only.

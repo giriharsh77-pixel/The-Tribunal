@@ -93,3 +93,5 @@ browser verification was performed.
 
 Turn 08A documents the genuine failed OpenRouter Version 1 trial and adds offline-tested
 provider failure diagnostics. No live diagnostic or successful live result is claimed.
+
+Turn 10H hybrid execution is documented as an unverified, operator-authorized deployment option; no paid live request was made.

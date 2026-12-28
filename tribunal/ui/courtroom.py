@@ -419,12 +419,12 @@ def render_courtroom() -> None:
         try:
             config = public_free.Settings.load(secrets, env={}, version=current_version)
             st.caption(
-                f"OpenRouter · mode: live · {config.model} · public free-only · "
+                f"OpenRouter · mode: live · {config.model} · public policy is server-selected · "
                 f"minimum {MIN_STANDARD_MODEL_CALLS} calls · maximum {config.limits.max_model_calls} "
                 f"· one trial at a time · 15 requests/minute. Free-model availability is not guaranteed."
             )
         except public_free.PublicError:
-            st.caption(f"OpenRouter · mode: live · public free-only · minimum {MIN_STANDARD_MODEL_CALLS} calls; no requests authorized.")
+            st.caption(f"OpenRouter · mode: live · public free-only or authorized hybrid · minimum {MIN_STANDARD_MODEL_CALLS} calls; no requests authorized.")
         st.info(
             f"{readiness}: {why} Remaining provider quota is unknown. Free models may be unavailable."
         )

@@ -224,6 +224,14 @@ as `VERIFIED`, `UNVERIFIED`, `FAILED` or `NOT_APPLICABLE`; a missing responding 
 produces `VERIFIED`, mock/curated clients report `NOT_APPLICABLE`, and reviewer identity is
 tracked separately.
 
+## 6A. Controlled public hybrid (optional, disabled by default)
+
+Hybrid mode is a server-only Version 2 opt-in. Only Kant may use the exact paid model
+`openai/gpt-4.1-mini`; Version 1 remains entirely free-only. Configure the `TRIBUNAL_PUBLIC_PAID_*`
+settings with caps of 2 calls, 4096 output tokens, 16000 input tokens and $0.50. Reservations
+use reference pricing of $0.40/M input and $1.60/M output and reject oversized input before
+dispatch. Durable cross-replica accounting is unavailable; this limitation is explicit.
+
 ## 7. Unsupported parameters and sanitized failures
 
 Unsupported configuration fails explicitly before a request:

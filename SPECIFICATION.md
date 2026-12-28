@@ -507,3 +507,5 @@ Enhanced semantic runs retain their reviewer status.
 Full-profile judge outputs may identify the five assigned questions by stable judge-specific
 IDs. The validator reconstructs canonical question text from `profiles.py`; legacy exact-text
 outputs remain supported and paraphrases are not canonical.
+
+Turn 10H is a bounded deployment option and does not alter the academic charge sheet, prompts, validators, independent verdicts or Version 1 free-only policy.

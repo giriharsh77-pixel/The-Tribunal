@@ -1,5 +1,13 @@
 # Tribunal audit trail
 
+## Turn 10H controlled hybrid
+
+2026-12-28 · Added a disabled-by-default server-only hybrid policy allowing only Version 2 Kant
+to use `openai/gpt-4.1-mini`. Version 1 remains free-only; paid requests are capped at two,
+4,096 output tokens, 16,000 estimated input tokens and $0.50 conservative process-wide
+reservation. Durable cross-session/replica accounting is unavailable. Verification is mocked
+only; no paid request was made.
+
 ## Turn 10G bounded provider recovery
 
 2026-12-28 · Offline implementation addresses genuine deployed Version 2 evidence: Flint

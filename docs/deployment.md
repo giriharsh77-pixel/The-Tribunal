@@ -182,6 +182,8 @@ Requirements and guarantees:
   development; public free execution remains offline-verified only.
 
 Full key and boundary reference: [provider-configuration.md](provider-configuration.md).
+Hybrid is not enabled by the free-only template. If explicitly authorized, configure the
+server-side paid settings documented there; only Kant may be paid and visitors are not charged.
 
 ## 7. Controlled live operator setup (only with real access control)
 

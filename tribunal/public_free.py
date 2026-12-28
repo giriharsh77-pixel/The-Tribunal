@@ -50,6 +50,9 @@ HOST = "openrouter.ai"
 PATH = "/api/v1/chat/completions"
 ROOT = "https://openrouter.ai/api/v1"
 FREE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*:free")
+PAID_KANT_MODEL = "openai/gpt-4.1-mini"
+PAID_INPUT_PRICE = 0.40
+PAID_OUTPUT_PRICE = 1.60
 
 
 class _JSONObject(list):
@@ -144,6 +147,13 @@ class Settings:
     json_mode: bool = False
     omit_reasoning_models: tuple = ()
     model_max_tokens: Dict[str, int] = field(default_factory=dict)
+    hybrid_enabled: bool = False
+    paid_model: Optional[str] = None
+    paid_max_calls: int = 0
+    paid_max_tokens: int = 4096
+    paid_max_input_tokens: int = 16000
+    paid_budget_usd: float = 0.50
+    allow_in_memory_paid_budget: bool = False
 
     @classmethod
     def load(cls, secrets, env=None, version=None):
@@ -182,6 +192,7 @@ class Settings:
                 raise PublicError(
                     "Configuration required", sanitize_visible_text(str(exc))
                 ) from None
+        hybrid_enabled = get("TRIBUNAL_PUBLIC_HYBRID_ENABLED").lower() == "true"
 
         model = legacy_model
         models: Dict[str, str] = {}
@@ -209,7 +220,10 @@ class Settings:
                 if not raw:
                     missing.append(participant)
                     continue
-                value = _validate_free_id(raw, field_name)
+                if hybrid_enabled and participant == "kant" and raw == PAID_KANT_MODEL:
+                    value = raw
+                else:
+                    value = _validate_free_id(raw, field_name)
                 if key in value:
                     raise PublicError("Configuration required", f"{field_name} is not a valid model identifier.")
                 models[participant] = value
@@ -237,6 +251,12 @@ class Settings:
                     "Configuration required",
                     "multi_llm needs seven distinct underlying models; duplicate "
                     "participant model assignment(s): " + "; ".join(duplicates) + ".",
+                )
+            if hybrid_enabled and models.get("kant") != get("TRIBUNAL_PUBLIC_PAID_MODEL", ""):
+                raise PublicError(
+                    "Configuration required",
+                    "TRIBUNAL_PUBLIC_MODEL_KANT and TRIBUNAL_PUBLIC_PAID_MODEL "
+                    "must both be openai/gpt-4.1-mini.",
                 )
             reviewer_model = _reviewer_from(get, key)
         elif version is None:
@@ -275,6 +295,27 @@ class Settings:
                     raise PublicError("Configuration required",
                                       "Model token budgets must be integers from 1 through 16384.")
                 model_max_tokens[model_id] = budget
+        paid_model = get("TRIBUNAL_PUBLIC_PAID_MODEL", "")
+        if resolved_version == "multi_llm" and hybrid_enabled and paid_model != PAID_KANT_MODEL:
+            raise PublicError("Configuration required",
+                              "Hybrid mode authorizes only openai/gpt-4.1-mini for Kant.")
+        if resolved_version == "multi_llm" and paid_model and paid_model != PAID_KANT_MODEL:
+            raise PublicError("Configuration required", "Unauthorized paid model.")
+        allow_in_memory = flag("ALLOW_IN_MEMORY_PAID_BUDGET", False)
+        if resolved_version == "multi_llm" and hybrid_enabled and not allow_in_memory:
+            raise PublicError("Configuration required",
+                              "Set TRIBUNAL_PUBLIC_ALLOW_IN_MEMORY_PAID_BUDGET=true; "
+                              "durable paid accounting is unavailable.")
+        paid_max_calls = number("PAID_MAX_CALLS", 2, 0, 2)
+        paid_max_tokens = number("PAID_MAX_TOKENS", 4096, 1, 4096)
+        paid_max_input_tokens = number("PAID_MAX_INPUT_TOKENS", 16000, 1, 16000)
+        raw_budget = get("TRIBUNAL_PUBLIC_PAID_BUDGET_USD", "0.50")
+        try:
+            paid_budget_usd = float(raw_budget)
+        except (TypeError, ValueError):
+            raise PublicError("Configuration required", "Paid budget must be a positive number.") from None
+        if not 0 < paid_budget_usd <= 0.50:
+            raise PublicError("Configuration required", "Paid budget must be between 0 and 0.50 USD.")
 
         limits = ExecutionLimits(max_model_calls=number("MAX_CALLS", 24, MIN_STANDARD_MODEL_CALLS, 60),
                                  max_retries=number("MAX_RETRIES", 2, 0, 5),
@@ -287,8 +328,13 @@ class Settings:
                     max_tokens=number("MAX_TOKENS", 8192, 1, 16384),
                    reasoning_enabled=flag("REASONING_ENABLED"),
                    json_mode=bool(flag("JSON_MODE", False)),
-                    omit_reasoning_models=omit_reasoning_models,
-                    model_max_tokens=model_max_tokens)
+                     omit_reasoning_models=omit_reasoning_models,
+                     model_max_tokens=model_max_tokens,
+                     hybrid_enabled=hybrid_enabled, paid_model=paid_model or None,
+                     paid_max_calls=paid_max_calls, paid_max_tokens=paid_max_tokens,
+                     paid_max_input_tokens=paid_max_input_tokens,
+                     paid_budget_usd=paid_budget_usd,
+                     allow_in_memory_paid_budget=allow_in_memory)
 
     def assignment(self, version=None):
         """The shared model-assignment contract for this configuration."""
@@ -334,11 +380,12 @@ def _reviewer_from(get, key: str) -> str:
 class PublicTrial:
     """The single shared lease: one budget, one deadline for all seven+one clients."""
 
-    __slots__ = ("settings", "used", "started_at", "deadline")
+    __slots__ = ("settings", "used", "paid_used", "started_at", "deadline")
 
     def __init__(self, settings: Settings):
         self.settings = settings
         self.used = 0
+        self.paid_used = 0
         self.started_at = time.monotonic()
         self.deadline = self.started_at + settings.limits.max_trial_seconds
 
@@ -417,8 +464,33 @@ class PublicQuota:
         with self.lock:
             self.blocked_until = max(self.blocked_until, time.monotonic() + max(1, seconds))
 
+    def reserve_paid(self, client):
+        with self.lock:
+            if client.trial is not self.active:
+                raise PublicError("Temporarily unavailable", "Public trial expired or is inactive.")
+            if client.trial.paid_used >= client.settings.paid_max_calls:
+                raise PublicError("Quota exhausted", "Paid participant request limit exhausted.",
+                                  "paid_call_limit")
+            client.trial.paid_used += 1
+
 
 quota = PublicQuota()
+
+
+class HybridBudget:
+    """Process-wide conservative paid reservation; durable storage is unavailable."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reserved = 0.0
+
+    def reserve(self, amount, limit):
+        with self.lock:
+            if self.reserved + amount > limit:
+                raise PublicError("Quota exhausted", "Hybrid paid budget exhausted.", "paid_budget_exhausted")
+            self.reserved += amount
+
+
+hybrid_budget = HybridBudget()
 
 
 def _quota_report(trial: PublicTrial) -> dict:
@@ -453,7 +525,11 @@ def _ready_reason(cfg: Settings) -> str:
     if cfg.version == "single_llm":
         scope = f"{cfg.models[PARTICIPANTS[0]]} for all seven participants"
     elif cfg.version == "multi_llm":
-        scope = "seven distinct fixed free models, one per participant"
+        scope = (
+            "public hybrid execution — one operator-funded judge"
+            if cfg.hybrid_enabled else
+            "public free-only execution — seven distinct fixed free models"
+        )
     else:
         scope = cfg.model
     return (
@@ -536,7 +612,7 @@ def public_trial(secrets, *, confirmed, cooldown_until=0, env=None, version=None
         assignment = cfg.assignment(cfg.version)
 
         def factory(participant, model, provider, options):
-            return PublicClient(cfg, trial=trial, model=model)
+            return PublicClient(cfg, trial=trial, model=model, participant=participant)
 
         client = build_routed_client(
             assignment,
@@ -560,12 +636,16 @@ class PublicClient:
     execution_mode = "live"
     temperature = 0.7
     def __init__(self, settings: Settings, trial: Optional[PublicTrial] = None,
-                 model: Optional[str] = None):
+                 model: Optional[str] = None, participant: Optional[str] = None):
         self.settings = settings
         self.trial = trial if trial is not None else PublicTrial(settings)
         self.approved_model = settings.model if model is None else model
+        self._original_model = self.approved_model
+        self.participant = participant
         self.model = self.approved_model
-        self.model_selection = "free_router" if self.model == "openrouter/free" else "fixed_free"
+        self.model_selection = "free_router" if self.model == "openrouter/free" else (
+            "fixed_paid" if self.model == PAID_KANT_MODEL else "fixed_free"
+        )
         self.max_tokens = settings.max_tokens
         self.model_max_tokens = settings.model_max_tokens
         self._recovery_429 = 0
@@ -581,6 +661,7 @@ class PublicClient:
             or self.model in settings.omit_reasoning_models
         )
         self.json_mode = settings.json_mode
+        self.is_paid = self.model == PAID_KANT_MODEL
 
     @property
     def used(self) -> int:
@@ -595,18 +676,51 @@ class PublicClient:
 
     def complete(self, system, user, temperature=None):
         cfg = self.settings
+        paid_authorized = (
+            cfg.version == "multi_llm" and cfg.hybrid_enabled
+            and cfg.allow_in_memory_paid_budget
+            and self.participant == "kant"
+            and self.model == PAID_KANT_MODEL
+            and self._original_model == self.model
+            and cfg.models.get("kant") == self.model
+        )
         if self.model != self.approved_model or not free_model(self.model):
-            raise PublicError("Configuration required", "Unapproved model at request boundary.")
+            if not paid_authorized:
+                raise PublicError("Configuration required", "Unapproved model at request boundary.")
+        if self.is_paid and not paid_authorized:
+            raise PublicError("Configuration required", "Paid model is not authorized for this participant.")
+        if self.is_paid:
+            serialized_messages = json.dumps(
+                [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                ensure_ascii=False,
+            ).encode("utf-8")
+            input_tokens = (len(serialized_messages) + 2) // 3
+            if input_tokens > cfg.paid_max_input_tokens:
+                raise PublicError("Configuration required", "Paid request exceeds input token limit.",
+                                  "paid_input_limit")
+            estimated = (cfg.paid_max_input_tokens * PAID_INPUT_PRICE +
+                         cfg.paid_max_tokens * PAID_OUTPUT_PRICE) / 1_000_000
+            hybrid_budget.reserve(estimated, cfg.paid_budget_usd)
+            quota.reserve_paid(self)
         quota.reserve(self)
         payload = {"model": self.model, "messages": [{"role": "system", "content": system},
                                                    {"role": "user", "content": user}],
                    "temperature": self.temperature if temperature is None else temperature,
                     "max_tokens": self.effective_max_tokens,
-                   "provider": {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0,
-                                                                        "request": 0}}}
+                    "provider": {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0,
+                                                                         "request": 0}}}
+        if self.is_paid:
+            payload["max_tokens"] = min(self.effective_max_tokens, cfg.paid_max_tokens)
+            payload["provider"]["max_price"] = {"prompt": PAID_INPUT_PRICE,
+                                                 "completion": PAID_OUTPUT_PRICE,
+                                                 "request": 0}
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}
-        if self.reasoning_enabled is not None and not self.reasoning_omitted:
+        if (
+            not self.is_paid
+            and self.reasoning_enabled is not None
+            and not self.reasoning_omitted
+        ):
             payload["reasoning"] = {"enabled": self.reasoning_enabled}
         _notify_request(payload)
         connection = HTTPSConnection(HOST, timeout=min(cfg.limits.request_timeout_seconds,
