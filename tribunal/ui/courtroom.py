@@ -539,6 +539,8 @@ def render_courtroom() -> None:
         demo_meta = state["result"].get("synthetic_demo")
         review_prov = state["result"].get("review_provenance")
         review_prov = review_prov if isinstance(review_prov, dict) else {}
+        standard_review = state["result"].get("review_policy") == "standard_academic"
+        display_review_type = "not_performed" if standard_review else review_prov.get("type", "not recorded")
         if mode == "mock" and isinstance(demo_meta, dict):
             st.warning(
                 "Synthetic curated prewritten demonstration completed — fixed offline text, "
@@ -555,17 +557,18 @@ def render_courtroom() -> None:
         else:
             st.success("Live Tribunal completed. Each judge's verdict is reported separately.")
             st.caption(
-                f"Effective provider: {mode} · assignment review: "
-                f"{'simulated synthetic (not semantic approval)' if review_prov.get('simulated') else 'model-generated (not independent human verification)'} · "
-                "human verification: not performed."
+                f"Effective provider: {mode} · "
+                + ("semantic review: not performed" if standard_review else
+                   f"assignment review: {'simulated synthetic (not semantic approval)' if review_prov.get('simulated') else 'model-generated (not independent human verification)'}")
+                + " · human verification: not performed."
             )
         st.caption(
             f"Trial {state.get('trial_id')} · version: "
             f"{VERSION_LABELS.get(state.get('_selected_execution_version'), state.get('_selected_execution_version') or 'legacy')} · "
             f"mode: {mode_label(mode)} · "
             f"reviewed: {bool(state['result'].get('reviewed'))} · "
-            f"review type: {review_prov.get('type', 'not recorded')} · "
-            f"semantic approval: {'yes' if review_prov.get('semantic_approval') else 'no'} · "
+            f"review type: {display_review_type} · "
+            f"semantic review: {'not performed' if standard_review else ('approved' if review_prov.get('semantic_approval') else 'not approved')} · "
             f"human verification: {review_prov.get('human_verification', 'not performed')} · "
             f"{len(state['result'].get('advocates', {}))} advocates · "
             f"{len(state['result'].get('judges', {}))} judges."
@@ -605,7 +608,7 @@ def render_courtroom() -> None:
         st.progress(total_completed / 7.0 if total_completed <= 7 else 1.0)
         st.caption(
             f"Completed stages: {len(completed_adv)}/4 advocates · "
-            f"{len(completed_judges)}/3 judges. Progress counts only completed, reviewed stages."
+            f"{len(completed_judges)}/3 judges. Progress counts only completed stages."
         )
 
     st.subheader("Advocates")

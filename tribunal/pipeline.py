@@ -1054,19 +1054,47 @@ def run_case(
             _is_simulated_review_client(adv_client)
             or _is_simulated_review_client(judge_client)
         )
+        standard_review = review_policy == "standard_academic"
+        expected_participants = set(ADVOCATES) | set(JUDGES)
+        participant_records = {**adv, **judges}
+
+        def accepted_review(record):
+            attempts = record.get("attempts", []) if isinstance(record, dict) else []
+            for attempt in reversed(attempts):
+                if (
+                    isinstance(attempt, dict)
+                    and attempt.get("validation_outcome") == "validated"
+                    and isinstance(attempt.get("pack_review"), dict)
+                    and not attempt.get("simulated_review", False)
+                    and attempt["pack_review"].get("ok") is True
+                    and attempt["pack_review"].get("semantic_approval") is True
+                ):
+                    return True
+            return False
+
+        semantic_approved = (
+            not standard_review and not simulated_review
+            and set(participant_records) == expected_participants
+            and all(accepted_review(participant_records[name]) for name in expected_participants)
+        )
         results["review_provenance"] = {
-            "type": "simulated_synthetic" if simulated_review else "model_assignment_review",
+            "type": (
+                "not_performed" if standard_review else
+                "simulated_synthetic" if simulated_review else "model_assignment_review"
+            ),
             "simulated": simulated_review,
-            "semantic_approval": not simulated_review,
+            "semantic_approval": semantic_approved,
             "human_verification": "not_performed",
             "limitation": (
+                "Structural validation was performed; independent semantic review was not performed."
+                if standard_review else
                 "Synthetic/mock assignment review is a simulation placeholder, not semantic "
                 "approval or human verification."
                 if simulated_review else
                 "Assignment review was model-generated and is not independent human verification."
             ),
         }
-        results["semantic_approval"] = not simulated_review
+        results["semantic_approval"] = semantic_approved
         results["human_verified"] = False
         results["human_verification"] = "not_performed"
         for client in (adv_client, judge_client):

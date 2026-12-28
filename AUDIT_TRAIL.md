@@ -1,5 +1,13 @@
 # Tribunal audit trail
 
+## Turn 10K review provenance
+
+2026-12-28 · Standard academic artifacts now explicitly report structural validation with
+semantic review not performed and no semantic approval. User-supplied evidence records a
+successful seven-participant Version 2 execution (11 requests, no auxiliary reviews), using
+turn-10e-v1 but containing contradictory legacy review metadata; historical artifacts remain
+unchanged.
+
 ## Turn 10J structured judicial citations
 
 2026-12-28 · The reported live Version 2 audit had four advocates plus Kant and Arendt

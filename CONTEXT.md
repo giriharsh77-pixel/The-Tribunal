@@ -161,14 +161,11 @@ with explicit citation requirements and no invented substantive examples. Valida
 identifies admission IDs, paths, basis, and required correction while remaining strict.
 
 ## Turn 08E status
-
 Reviewer output now distinguishes actionable violations from successful observations.
 Structured findings require category, path, claim, evidence, explanation, and correction.
 Explicit non-violations are removed before review decisions; malformed reviewer output
 remains fail-closed. Historical string artifacts remain readable.
-
 ## Turn 08F status
-
 Reviewer normalization no longer uses unrestricted compliance substrings. Repair planning
 keeps valid paths despite malformed siblings, rejects broad/protected paths, deduplicates,
 and prefers narrower paths. Ambiguous and unresolved review findings remain fail-closed.
@@ -197,3 +194,6 @@ Turn 10I extends the same opt-in to the immutable paid judge mapping for Kant, M
 no live judicial rerun was performed.
 Turn 10J records partial live success (four advocates, Kant and Arendt; Mill structurally
 failed) and adds strict per-reason/per-question citation arrays plus retry-aware isolation.
+Turn 10K corrects newly generated standard-academic provenance to semantic review not performed;
+the user-supplied successful Version 2 execution used turn-10e-v1 and had contradictory legacy
+review metadata, which is preserved as evidence rather than rewritten.

@@ -80,12 +80,13 @@ def _overview(state) -> None:
     review_prov = manifest.get("review_provenance") if isinstance(
         manifest.get("review_provenance"), dict
     ) else {}
+    standard_review = manifest.get("review_policy") == "standard_academic"
     if review_prov.get("simulated") is True:
         st.warning(
             "Recorded review provenance: simulated synthetic assignment review — this is not "
             "semantic approval and human verification was not performed."
         )
-    elif review_prov:
+    elif review_prov and not standard_review:
         st.caption(
             "Recorded review provenance: model-generated assignment review (not independent "
             "human verification); human verification: not performed."
@@ -95,8 +96,8 @@ def _overview(state) -> None:
         f"{manifest.get('timestamp', manifest.get('written_at', 'unavailable'))} · "
         f"Schema: v{manifest.get('schema_version', 'unavailable')} · "
         f"Seed: {manifest.get('seed', 'unavailable')} · "
-        f"Review type: {review_prov.get('type', 'not recorded')} · "
-        f"Semantic approval: {'yes' if review_prov.get('semantic_approval') else 'no'} · "
+        f"Review type: {'not_performed' if standard_review else review_prov.get('type', 'not recorded')} · "
+        f"Semantic review: {'not performed' if standard_review else ('approved' if review_prov.get('semantic_approval') else 'not approved')} · "
         f"Human verification: {manifest.get('human_verification', 'not_performed')}"
     )
     git = manifest.get("git") if isinstance(manifest.get("git"), dict) else {}
