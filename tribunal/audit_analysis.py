@@ -377,11 +377,54 @@ def inspect_context_isolation(context: Optional[dict], results: Optional[dict] =
     adv_calls = [c for c in calls if c.get("stage") == "advocate"]
     judge_calls = [c for c in calls if c.get("stage") == "judge"]
     review_calls = [c for c in calls if c.get("stage") == "pack_review"]
-    standard = results.get("review_policy") == "standard_academic"
+    standard = (
+        results.get("review_policy") == "standard_academic"
+        or context.get("review_policy") == "standard_academic"
+    )
     adv_ids = _ids(adv_calls)
     judge_ids = _ids(judge_calls)
     review_ids = _ids(review_calls)
     checks: List[dict] = []
+    def _input_problems(records, canonical):
+        """Check first and repair attempts, without treating repairs as shared input."""
+        by_key = {(c.get("agent"), c.get("stage"), c.get("trial_id")): c
+                  for c in records if c.get("attempt") == 1}
+        problems = []
+        for call in records:
+            if call.get("user_message") == canonical and call.get("attempt", 1) == 1:
+                continue
+            if call.get("attempt", 1) == 1:
+                problems.append((call, "initial input differs from canonical input"))
+                continue
+            key = (call.get("agent"), call.get("stage"), call.get("trial_id"))
+            parent = by_key.get(key)
+            user = call.get("user_message", "")
+            if parent is None:
+                problems.append((call, "retry has no same-participant canonical parent"))
+                continue
+            # A provider retry can legitimately resend the original request.
+            if user == canonical:
+                continue
+            expected_prefix = canonical + "\n\nYOUR PREVIOUS DRAFT:\n"
+            if not isinstance(user, str) or not user.startswith(expected_prefix):
+                problems.append((call, "retry replaced or altered the canonical input"))
+                continue
+            # The audit record may carry the exact rejected draft and feedback.
+            extra = call.get("additional_visible_context") or {}
+            previous = extra.get("previous_draft") if isinstance(extra, dict) else None
+            feedback = extra.get("validation_errors") if isinstance(extra, dict) else None
+            if previous is None or feedback is None:
+                problems.append((call, "UNVERIFIED: retry evidence lacks same-participant draft or validation feedback"))
+                continue
+            from .pipeline import build_retry_message
+            expected = build_retry_message(
+                canonical, str(previous), [str(item) for item in feedback],
+                str(extra.get("repair_strategy", "complete_fallback")),
+                extra.get("repair_paths") if isinstance(extra.get("repair_paths"), list) else [],
+            )
+            if expected != user:
+                problems.append((call, "retry draft or correction feedback is not recorded verbatim"))
+        return problems
 
     # ISO-01: all advocates receive the same charge sheet / user prompt.
     seen_adv_agents = {c.get("agent") for c in adv_calls}
@@ -395,14 +438,21 @@ def inspect_context_isolation(context: Optional[dict], results: Optional[dict] =
         ))
     else:
         expected_user = prompts.advocate_user()
-        bad = [c for c in adv_calls if c.get("user_message") != expected_user]
+        bad = _input_problems(adv_calls, expected_user)
+        if bad and all("UNVERIFIED:" in reason for _, reason in bad):
+            status = "UNVERIFIED"
+        elif bad:
+            status = "FAIL"
+        else:
+            status = None
         if bad:
             checks.append(_check(
                 "ISO-01", "All advocates receive the same shared charge sheet and no extra visible input.",
-                "FAIL", {
+                status, {
                     "expected_charge_sheet_hash": _sha256(expected_user),
-                    "mismatched_calls": [c.get("call_id") for c in bad],
-                    "mismatched_agents": _unique([c.get("agent") for c in bad]),
+                    "mismatched_calls": [c.get("call_id") for c, _ in bad],
+                    "mismatched_agents": _unique([c.get("agent") for c, _ in bad]),
+                    "problems": [reason for _, reason in bad],
                 },
                 adv_ids,
                 "One or more advocate user prompts differ from the shared charge-sheet prompt.",
@@ -498,12 +548,19 @@ def inspect_context_isolation(context: Optional[dict], results: Optional[dict] =
             for k in order
         ]
         expected_user = prompts.judge_user(blocks)
-        bad = [c for c in judge_calls if c.get("user_message") != expected_user]
+        bad = _input_problems(judge_calls, expected_user)
+        if bad and all("UNVERIFIED:" in reason for _, reason in bad):
+            status = "UNVERIFIED"
+        elif bad:
+            status = "FAIL"
+        else:
+            status = None
         if bad:
             checks.append(_check(
                 "ISO-04", "All judges receive the same four valid arguments in the same recorded order.",
-                "FAIL", {"order": order, "mismatched_judges": _unique([c.get("agent") for c in bad]),
-                         "mismatched_calls": [c.get("call_id") for c in bad]},
+                status, {"order": order, "mismatched_judges": _unique([c.get("agent") for c, _ in bad]),
+                         "mismatched_calls": [c.get("call_id") for c, _ in bad],
+                         "problems": [reason for _, reason in bad]},
                 judge_ids,
                 "One or more judge prompts do not match the shared ordered set of four valid arguments.",
             ))

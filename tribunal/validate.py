@@ -293,7 +293,7 @@ def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tu
             if not isinstance(r, dict) or not _is_str(r.get("reason")):
                 errors.append(f"reason {i} needs a non-empty 'reason' string.")
                 continue
-            _check_fact_list(r.get("facts"), f"reason {i}", errors)
+            _check_fact_list(r.get("facts"), f"reasons[{i - 1}].facts", errors)
 
     so = o["strongest_objection"]
     if not isinstance(so, dict) or not _is_str(so.get("objection")) or not _is_str(so.get("answer")):
@@ -325,7 +325,7 @@ def validate_judge(o: Dict[str, Any], key: str = "", strict: bool = False) -> Tu
                     errors.append(f"questions item {i} needs non-empty 'question' and 'answer'.")
                     structure_ok = False
                     continue
-                _check_fact_list(item.get("facts"), f"questions item {i}", errors)
+                _check_fact_list(item.get("facts"), f"questions[{i - 1}].facts", errors)
                 if "question_id" in item:
                     if not _is_str(item.get("question_id")):
                         errors.append(f"questions item {i} has malformed question_id.")

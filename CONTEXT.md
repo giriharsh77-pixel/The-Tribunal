@@ -172,9 +172,7 @@ remains fail-closed. Historical string artifacts remain readable.
 Reviewer normalization no longer uses unrestricted compliance substrings. Repair planning
 keeps valid paths despite malformed siblings, rejects broad/protected paths, deduplicates,
 and prefers narrower paths. Ambiguous and unresolved review findings remain fail-closed.
-
 ## Turns 09A–09C
-
 - 09A added official and uploaded charge-sheet submission, preview, reset and SHA-256 metadata.
 - 09B checks the canonical hash before execution and clears submissions on upload removal.
 - 09B.4 validates ZIP checksums, identities and status offline. See tests/test_turn09b4_persistence.py. Browser restoration remains incomplete.
@@ -197,3 +195,5 @@ two-call and conservative process-wide budget reservations; durable global accou
 unavailable and no live paid request was made.
 Turn 10I extends the same opt-in to the immutable paid judge mapping for Kant, Mill and Arendt;
 no live judicial rerun was performed.
+Turn 10J records partial live success (four advocates, Kant and Arendt; Mill structurally
+failed) and adds strict per-reason/per-question citation arrays plus retry-aware isolation.

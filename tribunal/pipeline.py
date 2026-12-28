@@ -88,6 +88,28 @@ def _call_attempt_kind(stage: str, attempt_no: int) -> str:
     return "generation" if attempt_no == 1 else "repair"
 
 
+def build_retry_message(user: str, previous_draft: str, feedback: list,
+                        repair_strategy: str = "complete_fallback",
+                        repair_paths: Optional[list] = None) -> str:
+    """Build the exact non-model-visible retry message used by the pipeline."""
+    paths = repair_paths or []
+    use_targeted = repair_strategy == "targeted" and bool(paths)
+    instruction = (
+        "Resolve every identified problem within each affected field. Check the rest of "
+        "that field for the same evidence errors. Return only a JSON object mapping "
+        "exactly these paths to their corrected values: " + json.dumps(paths)
+        if use_targeted else
+        "Return a complete corrected JSON object. Preserve unaffected fields, admissions, "
+        "citations, objections and doubts; change only what the findings require."
+    )
+    return (
+        user + "\n\nYOUR PREVIOUS DRAFT:\n" + previous_draft
+        + "\n\nYOUR PREVIOUS ANSWER WAS REJECTED FOR THESE REASONS:\n- "
+        + "\n- ".join(feedback)
+        + "\nEarlier findings are reminders: retain corrections already made.\n" + instruction
+    )
+
+
 def _usage_available(usage: Optional[dict]) -> bool:
     if not isinstance(usage, dict):
         return False
@@ -239,6 +261,7 @@ def call_with_validation(
     repair_strategy = "initial_complete"
     targeted_failed = False
     feedback = []
+    draft_text = ""
     last_warnings: List[str] = []
     system_visible = sanitize_visible_text(system)
     lifecycle = (audit is not None and emit_lifecycle
@@ -257,6 +280,14 @@ def call_with_validation(
         call_id = audit.new_call_id() if audit is not None else None
         observer = audit.new_observer() if audit is not None else None
         current_user = sanitize_visible_text(prompt_user)
+        audit_visible_context = dict(visible_context or {})
+        if i > 0:
+            audit_visible_context.update({
+                "previous_draft": draft_text,
+                "validation_errors": list(feedback),
+                "repair_strategy": repair_strategy,
+                "repair_paths": list(repair_paths),
+            })
 
         provider_exc: Optional[BaseException] = None
         raw = None
@@ -301,7 +332,7 @@ def call_with_validation(
                     call_id=call_id, agent=agent, stage=stage, attempt=attempt_no,
                     timestamp=started_at, system_message=system_visible,
                     user_message=current_user,
-                    additional_visible_context=visible_context or {},
+                    additional_visible_context=audit_visible_context,
                     prompt_variant=prompt_variant, parent_call_id=parent_call_id,
                     client=client, temperature=temperature, observer=observer,
                 )
@@ -325,7 +356,7 @@ def call_with_validation(
                 call_id=call_id, agent=agent, stage=stage, attempt=attempt_no,
                 timestamp=started_at, system_message=system_visible,
                 user_message=current_user,
-                additional_visible_context=visible_context or {},
+                    additional_visible_context=audit_visible_context,
                 prompt_variant=prompt_variant, parent_call_id=parent_call_id,
                 client=client, temperature=temperature, observer=observer,
             )
@@ -608,12 +639,9 @@ def call_with_validation(
             "Return a complete corrected JSON object. Preserve unaffected fields, admissions, "
             "citations, objections and doubts; change only what the findings require."
         )
-        prompt_user = (
-            user
-            + "\n\nYOUR PREVIOUS DRAFT:\n" + draft_text
-            + "\n\nYOUR PREVIOUS ANSWER WAS REJECTED FOR THESE REASONS:\n- "
-            + "\n- ".join(feedback)
-            + "\nEarlier findings are reminders: retain corrections already made.\n" + instruction
+        prompt_user = build_retry_message(
+            user, draft_text, feedback,
+            "targeted" if use_targeted else "complete_fallback", repair_paths,
         )
         if repair_paths and use_targeted:
             targeted_failed = True

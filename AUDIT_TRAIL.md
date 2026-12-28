@@ -1,5 +1,13 @@
 # Tribunal audit trail
 
+## Turn 10J structured judicial citations
+
+2026-12-28 · The reported live Version 2 audit had four advocates plus Kant and Arendt
+successful, while Mill exhausted structural retries after inline/missing judicial citations.
+Offline corrections require per-object fact arrays, exact JSON paths in validation feedback, and
+retry-aware isolation analysis that uses canonical first attempts. No live rerun or historical
+artifact modification was performed.
+
 ## Turn 10I three-judge hybrid
 
 2026-12-28 · Extended the disabled-by-default hybrid allowlist to three paid judges with

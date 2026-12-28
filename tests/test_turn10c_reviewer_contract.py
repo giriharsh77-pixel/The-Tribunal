@@ -10,7 +10,7 @@ def test_reviewer_contract_rejects_invented_schema_and_transport_claims():
     errors = _review_contract_errors(draft, review)
     assert errors and "strongest_against.facts" in errors[0]
     assert "already passed deterministic structural validation" in PACK_REVIEW_SYSTEM
-    assert PROMPT_VERSION == "turn-10e-v1"
+    assert PROMPT_VERSION == "turn-10j1-v1"
 
 
 def test_semantic_findings_are_not_removed_by_contract_checks():

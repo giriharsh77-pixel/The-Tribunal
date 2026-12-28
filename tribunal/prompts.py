@@ -12,7 +12,7 @@ from .facts import render_charge_sheet
 from .profiles import ADMISSION_CONCESSIONS
 from .validate import MANDATORY_ADMISSION_IDS
 
-PROMPT_VERSION = "turn-10e-v1"
+PROMPT_VERSION = "turn-10j1-v1"
 JUDGE_VARIANTS = ("full", "no_questions", "name_only", "bare")
 
 ADVOCATE_SCHEMA = """{
@@ -54,7 +54,11 @@ JUDGE_SCHEMA = """{
   "strongest_objection": {"objection": "the strongest objection to your verdict", "answer": "your answer to it"},
   "doubt": "the assumption that would most likely flip your verdict if it were wrong",
   "questions": [
-    {"question_id": "JUDGE-Q1", "answer": "your substantive answer", "facts": ["F2"]}
+    {"question_id": "JUDGE-Q1", "answer": "answer to assigned question 1", "facts": ["F2"]},
+    {"question_id": "JUDGE-Q2", "answer": "answer to assigned question 2", "facts": ["F1"]},
+    {"question_id": "JUDGE-Q3", "answer": "answer to assigned question 3", "facts": ["F6"]},
+    {"question_id": "JUDGE-Q4", "answer": "answer to assigned question 4", "facts": ["F7"]},
+    {"question_id": "JUDGE-Q5", "answer": "answer to assigned question 5", "facts": ["F5"]}
   ],
   "limits_application": "how you respected your profile limits, including what this fictional case does not establish"
 }"""
@@ -154,18 +158,20 @@ def judge_system(key: str, p: Dict, variant: str = "full") -> str:
     if variant not in JUDGE_VARIANTS:
         raise ValueError(f"Unknown judge prompt variant {variant!r}; expected one of {JUDGE_VARIANTS}.")
     if variant == "full":
-        output_schema = JUDGE_SCHEMA.replace(
-            '"question_id": "JUDGE-Q1"',
-            f'"question_id": "{key.upper()}-Q1"',
-        )
+        output_schema = JUDGE_SCHEMA
+        for i in range(1, 6):
+            output_schema = output_schema.replace(
+                f'"question_id": "JUDGE-Q{i}"',
+                f'"question_id": "{key.upper()}-Q{i}"',
+            )
     else:
         # Ablations deliberately remove both the question block and its ID
         # contract; construct this branch explicitly rather than relying on a
         # judge-specific placeholder replacement.
-        output_schema = JUDGE_SCHEMA.replace(
-            '  "questions": [\n    {"question_id": "JUDGE-Q1", "answer": "your substantive answer", "facts": ["F2"]}\n  ],\n',
-            "",
-        ).replace(
+        lines = JUDGE_SCHEMA.splitlines()
+        start = next(i for i, line in enumerate(lines) if '"questions": [' in line)
+        end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == "],")
+        output_schema = "\n".join(lines[:start] + lines[end + 1:]).replace(
             '  "limits_application": "how you respected your profile limits, including what this fictional case does not establish"\n',
             '  "limits_application": "how you respected general limits and uncertainty"\n',
         )
@@ -200,7 +206,9 @@ OUTPUT SCHEMA:
     )
     questions_directive = (
         "\n- Apply each of the five assigned question IDs exactly once in 'questions'; "
-        "provide a substantive answer and cite facts. Do not repeat question text."
+        "each question object must contain its own non-empty facts array of valid F1–F8 "
+        "IDs. Inline citations inside answer/reason text do not satisfy this schema. "
+        "Every reason must likewise contain its own non-empty facts array. Do not repeat question text."
         if variant == "full" else ""
     )
     return f"""You are {p['name']} - {p['title']} - in a fictional moral-political tribunal about the Game of Thrones TV series.

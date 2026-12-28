@@ -5,6 +5,8 @@ without changing the academic routing, review, evidence or verdict contracts. Se
 [Turn 10G verification](verification/turn-10g.md).
 Turn 10H adds a server-only Kant hybrid opt-in; free-only validation remains unchanged when
 disabled and Version 1 cannot use paid models.
+Turn 10J strengthens judicial citation structure and distinguishes canonical inputs from
+authorized participant retry material in isolation checks.
 
 [Specification](../SPECIFICATION.md) · [Project context](../CONTEXT.md) · [Audit trail](../AUDIT_TRAIL.md) · [Turn 10E.1 verification](verification/turn-10e1.md) · [Case-pack compliance](case-pack-compliance.md)
 
